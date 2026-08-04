@@ -375,7 +375,7 @@
       </div>
       <div class="mt-8 text-center text-[10px] text-slate-500 font-mono uppercase tracking-widest">
    App API Version: <span id="api-version">--</span>
-   App UI Version: <span id="ui-version">4.0.1</span>
+   App UI Version: <span id="ui-version">4.0.2</span>
 </div>
       <script>
          const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwMifiTbDrPYUvT5Bp9HyOVRiZvzkCs9ZPBzzqsgmuzjODXmwqP0i08EkgTfiUpf6PVwg/exec";
@@ -637,6 +637,41 @@
              });
          }
 
+        // Merges broker-specific holdings of the same underlying symbol (e.g. "NSE:TCS__Groww"
+        // and "NSE:TCS__Kite") into a single entity, summing quantities/amounts and keeping
+        // a list of brokers involved. Does not touch the raw data object passed in.
+        function groupBySymbol(items) {
+            if (!items) return items;
+            const grouped = {};
+            Object.keys(items).forEach(key => {
+                const item = items[key];
+                const sym = item.symbol || key.split('__')[0];
+                if (!grouped[sym]) {
+                    grouped[sym] = Object.assign({}, item, {
+                        brokers: [item.broker],
+                        units: item.units || 0,
+                        invested: item.invested || 0,
+                        currentValue: item.currentValue || 0,
+                        pnl: item.pnl || 0,
+                        dayPnl: item.dayPnl || 0
+                    });
+                } else {
+                    const g = grouped[sym];
+                    g.units += (item.units || 0);
+                    g.invested += (item.invested || 0);
+                    g.currentValue += (item.currentValue || 0);
+                    g.pnl += (item.pnl || 0);
+                    g.dayPnl += (item.dayPnl || 0);
+                    if (item.broker && g.brokers.indexOf(item.broker) === -1) g.brokers.push(item.broker);
+                }
+            });
+            Object.values(grouped).forEach(g => {
+                g.pnlPct = g.invested > 0 ? ((g.currentValue - g.invested) / g.invested) * 100 : 0;
+                g.broker = g.brokers.join(' + ');
+            });
+            return grouped;
+        }
+
         function renderDashboard(data) {
 			const watchlistBody = document.querySelector('#watchlistTable tbody');
 			const stockBody = document.querySelector('#stockTable tbody');
@@ -745,7 +780,7 @@ const tvSymbol = cleanSymbol.includes(':') ? cleanSymbol : `NSE:${cleanSymbol}`;
                 ${item.name}
             </a>
             <span class="text-[9px] text-slate-500 block truncate max-w-[80px] sm:max-w-none">
-                ${symbol}
+                ${symbol}${item.broker ? ' · ' + item.broker : ''}
             </span>
             </td>
             <td class="p-3 text-right whitespace-nowrap" data-sort-value="${dayChange.toFixed(2)}">
@@ -788,15 +823,16 @@ const tvSymbol = cleanSymbol.includes(':') ? cleanSymbol : `NSE:${cleanSymbol}`;
 				});
 			};
 			// 1. Process Stocks
-			renderEquityRows(data.Stock, stockBody, false);
+			renderEquityRows(groupBySymbol(data.Stock), stockBody, false);
 			// 2. Process ETFs
-			renderEquityRows(data.ETF, etfBody, true);
+			renderEquityRows(groupBySymbol(data.ETF), etfBody, true);
 			const etfCard = document.getElementById('etf-card');
 			if (etfCard) etfCard.style.display = (eVal > 0 || eInv > 0) ? 'block' : 'none';
 			// 3. Process Mutual Funds
 			if (data.MF) {
-				Object.keys(data.MF).forEach(symbol => {
-					const item = data.MF[symbol];
+				const groupedMF = groupBySymbol(data.MF);
+				Object.keys(groupedMF).forEach(symbol => {
+					const item = groupedMF[symbol];
 					if (item.units <= 0) return;
 					count++;
 					const val = item.currentValue || 0;
@@ -807,7 +843,7 @@ const tvSymbol = cleanSymbol.includes(':') ? cleanSymbol : `NSE:${cleanSymbol}`;
 					mDayPnl += dayPnl;
 					tInv += item.invested;
 					tVal += val;
-					mfBody.innerHTML += `<tr><td class="p-3 font-bold text-slate-200 sticky left-0 bg-[#1e293b] border-r border-slate-700/50"><span class="block truncate max-w-[120px] sm:max-w-none">${item.name}</span></td><td class="p-3 text-right hidden sm:table-cell">${item.units.toFixed(1)}</td><td class="p-3 text-right font-semibold whitespace-nowrap">₹${(val || 0).toLocaleString('en-IN', {maximumFractionDigits:0})}</td><td class="p-3 text-right ${pnl >= 0 ? 'text-green-400' : 'text-red-400'} font-bold whitespace-nowrap">${(item.invested > 0 ? (pnl/item.invested*100) : 0).toFixed(1)}%</td><td class="p-3 text-right ${pnl >= 0 ? 'text-green-400' : 'text-red-400'} font-bold whitespace-nowrap">₹${(pnl || 0).toLocaleString('en-IN', {maximumFractionDigits:0})}</td></tr>`;
+					mfBody.innerHTML += `<tr><td class="p-3 font-bold text-slate-200 sticky left-0 bg-[#1e293b] border-r border-slate-700/50"><span class="block truncate max-w-[120px] sm:max-w-none">${item.name}</span><span class="text-[9px] text-slate-500 block truncate max-w-[120px] sm:max-w-none">${item.broker || ''}</span></td><td class="p-3 text-right hidden sm:table-cell">${item.units.toFixed(1)}</td><td class="p-3 text-right font-semibold whitespace-nowrap">₹${(val || 0).toLocaleString('en-IN', {maximumFractionDigits:0})}</td><td class="p-3 text-right ${pnl >= 0 ? 'text-green-400' : 'text-red-400'} font-bold whitespace-nowrap">${(item.invested > 0 ? (pnl/item.invested*100) : 0).toFixed(1)}%</td><td class="p-3 text-right ${pnl >= 0 ? 'text-green-400' : 'text-red-400'} font-bold whitespace-nowrap">₹${(pnl || 0).toLocaleString('en-IN', {maximumFractionDigits:0})}</td></tr>`;
 				});
 			}
 			// Update Notes Panel
