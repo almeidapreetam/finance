@@ -1,951 +1,1242 @@
 <!DOCTYPE html>
 <html lang="en">
-   <head>
-      <meta charset="UTF-8">
-      <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-      <title>Portfolio Dashboard</title>
-      <script src="https://cdn.tailwindcss.com"></script>
-      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-      <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-      <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
-      <style>
-         body {
-         background-color: #0f172a;
-         color: #f8fafc;
-         font-family: 'Inter', sans-serif;
-         -webkit-tap-highlight-color: transparent;
-         } 
-         .card {
-         background-color: #1e293b;
-         border: 1px solid #334155;
-         border-radius: 12px;
-         }
-         .master-card {
-         background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-         border: 1px solid #3b82f6;
-         }
-         .stock-accent {
-         border-top: 4px solid #3b82f6;
-         }
-         .mf-accent {
-         border-top: 4px solid #a855f7;
-         }
-         .etf-accent {
-         border-top: 4px solid #eab308;
-         }
-         th {
-         cursor: pointer;
-         white-space: nowrap;
-         transition: 0.2s;
-         user-select: none;
-         }
-         th:hover {
-         color: #60a5fa;
-         }
-         #loader {
-         position: fixed;
-         inset: 0;
-         background: #0f172a;
-         display: flex;
-         flex-direction: column;
-         align-items: center;
-         justify-content: center;
-         z-index: 9999;
-         transition: opacity 0.5s ease;
-         }
-         .spinner {
-         width: 40px;
-         height: 40px;
-         border: 4px solid #1e293b;
-         border-top: 4px solid #3b82f6;
-         border-radius: 50%;
-         animation: spin 1s linear infinite;
-         }
-         @keyframes spin {
-         0% {
-         transform: rotate(0deg);
-         }
-         100% {
-         transform: rotate(360deg);
-         }
-         }
-         .range-container {
-         width: 80px;
-         margin: 0 auto;
-         }
-         @media (min-width: 768px) {
-         .range-container {
-         width: 100px;
-         }
-         }
-         .range-labels {
-         display: flex;
-         justify-content: space-between;
-         font-size: 8px;
-         color: #64748b;
-         margin-bottom: 2px;
-         font-weight: bold;
-         }
-         .range-bar-bg {
-         height: 6px;
-         background: linear-gradient(to right, #ef4444, #eab308, #22c55e);
-         border-radius: 3px;
-         position: relative;
-         }
-         .range-needle {
-         height: 10px;
-         width: 2px;
-         background: white;
-         position: absolute;
-         top: -2px;
-         border-radius: 2px;
-         box-shadow: 0 0 5px rgba(255, 255, 255, 0.8);
-         transform: translateX(-50%);
-         }
-      </style>
-   </head>
-   <body class="p-2 md:p-8 lg:p-12 pb-20">
-      <div id="loader">
-         <div class="spinner"></div>
-         <p class="mt-4 text-blue-400 text-sm font-medium animate-pulse">Syncing...</p>
-      </div>
-      <div class="card master-card p-4 md:p-8 mb-6 shadow-2xl relative overflow-hidden">
-         <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 relative z-10">
-            <div class="w-full">
-               <div class="flex items-center gap-3 mb-1">
-                  <h1 class="text-[10px] md:text-xs uppercase tracking-[0.2em] text-blue-400 font-bold">Total Net Worth</h1>
-                  <button onclick="fetchData()" class="p-1.5 rounded-full hover:bg-slate-800 active:bg-slate-700 transition-colors" title="Sync Data">
-                     <svg id="refresh-icon" class="text-slate-400 hover:text-white transition-colors" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                        <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-                     </svg>
-                  </button>
-               </div>
-               <div class="flex items-baseline justify-between lg:block">
-                  <div id="total-net-worth" class="text-4xl md:text-5xl font-mono font-bold text-white tracking-tighter">₹0</div>
-               </div>
-               <div id="total-pnl-container" class="flex items-center gap-3 mt-2 flex-wrap opacity-1">
-                  <span class="text-[10px] md:text-xs text-slate-400 uppercase font-bold tracking-wider">Wealth Created</span>
-                  <span id="total-pnl-value" class="font-bold text-sm md:text-base"></span>
-                  <span id="total-pnl-pct" class="text-[10px] md:text-xs px-2 py-0.5 rounded border"></span>
-                  <span class="text-[10px] md:text-xs text-slate-400 uppercase font-bold tracking-wider ml-2">XIRR</span>
-                  <span id="xirr-value" class="text-[10px] md:text-xs px-2 py-0.5 rounded border font-bold"></span>
-               </div>
-            </div>
-            <div class="w-full lg:w-1/3 mt-2 lg:mt-0">
-               <div class="flex justify-between text-[10px] md:text-xs mb-1.5 text-slate-400 uppercase font-bold tracking-widest"><span>Goal (1 Cr)</span><span id="goal-pct-text" class="text-blue-400">0%</span></div>
-               <div class="w-full bg-slate-800 h-2 md:h-3 rounded-full overflow-hidden border border-slate-700">
-                  <div id="goal-progress-bar" class="bg-blue-500 h-full transition-all duration-1000" style="width: 0%"></div>
-               </div>
-               <p id="goal-countdown" class="text-xs text-slate-400 text-right mt-1"></p>
-            </div>
-         </div>
-         <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mt-6 pt-6 border-t border-slate-700/50">
-    <div class="bg-slate-800/50 p-4 rounded-lg text-center">
-        <p class="text-slate-400 text-xs uppercase font-bold tracking-wider">Invested</p>
-        <p id="total-invested" class="text-2xl font-mono text-white mt-1">₹0</p>
-    </div>
-    <div class="bg-slate-800/50 p-4 rounded-lg text-center">
-        <p class="text-slate-400 text-xs uppercase font-bold tracking-wider">Stocks Ratio</p>
-        <p id="stock-asset-ratio" class="text-2xl font-mono text-blue-400 mt-1">--</p>
-    </div>
-    <div class="bg-slate-800/50 p-4 rounded-lg text-center">
-        <p class="text-slate-400 text-xs uppercase font-bold tracking-wider">ETF Ratio</p>
-        <p id="etf-asset-ratio" class="text-2xl font-mono text-yellow-400 mt-1">--</p>
-    </div>
-    <div class="bg-slate-800/50 p-4 rounded-lg text-center">
-        <p class="text-slate-400 text-xs uppercase font-bold tracking-wider">MF Ratio</p>
-        <p id="mf-asset-ratio" class="text-2xl font-mono text-purple-400 mt-1">--</p>
-    </div>
-    <div class="bg-slate-800/50 p-4 rounded-lg text-center">
-        <p class="text-slate-400 text-xs uppercase font-bold tracking-wider">Holdings</p>
-        <p id="assets-count" class="text-2xl font-mono text-white mt-1">0</p>
-    </div>
-</div>
-         <p id="last-updated-mobile" class="lg:hidden text-[9px] text-slate-600 font-mono mt-4 text-center">Synced: --:--</p>
-      </div>
-
-      <div class="card p-4 md:p-6 mb-6 shadow-xl border-green-900/20">
-         <h3 class="text-[10px] md:text-xs font-bold text-green-400 uppercase mb-4 italic">Realized &amp; Unrealized P&amp;L</h3>
-         <div class="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
-            <div class="bg-slate-800/50 p-4 rounded-lg text-center">
-               <p class="text-slate-400 text-[10px] md:text-xs uppercase font-bold tracking-wider">Realized Profit</p>
-               <p id="realized-profit" class="text-lg md:text-2xl font-mono text-green-400 mt-1 truncate">₹0</p>
-            </div>
-            <div class="bg-slate-800/50 p-4 rounded-lg text-center">
-               <p class="text-slate-400 text-[10px] md:text-xs uppercase font-bold tracking-wider">Realized Loss</p>
-               <p id="realized-loss" class="text-lg md:text-2xl font-mono text-red-400 mt-1 truncate">₹0</p>
-            </div>
-            <div class="bg-slate-800/50 p-4 rounded-lg text-center col-span-2 md:col-span-1">
-               <p class="text-slate-400 text-[10px] md:text-xs uppercase font-bold tracking-wider">Unrealized P&amp;L</p>
-               <p id="unrealized-pnl" class="text-lg md:text-2xl font-mono mt-1 truncate">₹0</p>
-               <p id="unrealized-pnl-pct" class="text-[9px] md:text-[10px] text-slate-500 mt-0.5">0%</p>
-            </div>
-         </div>
-      </div>
-      
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 mb-6">
-
-   <div class="card p-4 md:p-6 stock-accent">
-      <h2 class="text-xs font-bold text-blue-400 uppercase mb-3 italic">Stocks</h2>
-
-      <div class="space-y-3">
-
-         <div class="flex justify-between">
-            <span class="text-slate-400">Current Value</span>
-            <span id="stock-value" class="font-mono font-bold">₹0</span>
-         </div>
-
-         <div class="flex justify-between">
-            <span class="text-slate-400">Overall Return</span>
-            <span id="stock-overall-return" class="font-bold">₹0 (0%)</span>
-         </div>
-
-         <div class="flex justify-between">
-            <span class="text-slate-400">Today's Change</span>
-            <span id="stock-today-change" class="font-bold">₹0 (0%)</span>
-         </div>
-
-      </div>
-   </div>
-
-   <div class="card p-4 md:p-6 etf-accent">
-      <h2 class="text-xs font-bold text-yellow-400 uppercase mb-3 italic">ETFs</h2>
-
-      <div class="space-y-3">
-
-         <div class="flex justify-between">
-            <span class="text-slate-400">Current Value</span>
-            <span id="etf-value" class="font-mono font-bold">₹0</span>
-         </div>
-
-         <div class="flex justify-between">
-            <span class="text-slate-400">Overall Return</span>
-            <span id="etf-overall-return" class="font-bold">₹0 (0%)</span>
-         </div>
-
-         <div class="flex justify-between">
-            <span class="text-slate-400">Today's Change</span>
-            <span id="etf-today-change" class="font-bold">₹0 (0%)</span>
-         </div>
-
-      </div>
-   </div>
-
-   <div class="card p-4 md:p-6 mf-accent">
-      <h2 class="text-xs font-bold text-purple-400 uppercase mb-3 italic">Mutual Funds</h2>
-
-      <div class="space-y-3">
-
-         <div class="flex justify-between">
-            <span class="text-slate-400">Current Value</span>
-            <span id="mf-value" class="font-mono font-bold">₹0</span>
-         </div>
-
-         <div class="flex justify-between">
-            <span class="text-slate-400">Overall Return</span>
-            <span id="mf-overall-return" class="font-bold">₹0 (0%)</span>
-         </div>
-
-         <div class="flex justify-between">
-            <span class="text-slate-400">Today's Change</span>
-            <span id="mf-today-change" class="font-bold">N/A</span>
-         </div>
-
-      </div>
-   </div>
-
-</div>
-      <div class="card p-4 md:p-6 mb-6 shadow-xl border-blue-900/20">
-         <h3 class="text-[10px] md:text-xs font-bold text-blue-400 uppercase mb-4 italic">Fresh Capital Added (FY 2026-27)</h3>
-         <div class="h-[220px] md:h-[300px] w-full">
-            <canvas id="investmentChart"></canvas>
-         </div>
-      </div>
-
-      <div class="card p-4 md:p-6 mb-6 shadow-xl border-cyan-900/20">
-         <h3 class="text-[10px] md:text-xs font-bold text-cyan-400 uppercase mb-4 italic">Broker Allocation</h3>
-         <div class="h-[250px] md:h-[350px]">
-            <canvas id="brokerChart"></canvas>
-         </div>
-      </div>
-
-      <div class="card mb-6 shadow-2xl overflow-hidden border-gray-900/20">
-         <div class="p-4 border-b border-slate-700/50 bg-slate-800/30">
-            <h3 class="text-sm font-bold flex items-center gap-2"><span class="w-1.5 h-4 bg-gray-500 rounded"></span> Watchlist</h3>
-         </div>
-         <div class="overflow-x-auto">
-            <table class="w-full text-left" id="watchlistTable">
-               <thead>
-                  <tr class="text-slate-500 border-b border-slate-700 text-[10px] uppercase bg-slate-800/20">
-                     <th class="p-3 sticky left-0 bg-[#1e293b] z-10" onclick="sortTable('watchlistTable', 0)">Script</th>
-                     <th class="p-3 text-right" onclick="sortTable('watchlistTable', 1, true)">Day</th>
-                     <th class="p-3 text-right" onclick="sortTable('watchlistTable', 2, true)">M.Cap</th>
-                     <th class="p-3 text-right" onclick="sortTable('watchlistTable', 3, true)">P/E</th>
-                     <th class="p-3 text-center" onclick="sortTable('watchlistTable', 4, true)">52W Range</th>
-                     <th class="p-3 text-right" onclick="sortTable('watchlistTable', 5, true)">Price</th>
-                  </tr>
-               </thead>
-               <tbody class="divide-y divide-slate-800 text-xs md:text-sm"></tbody>
-            </table>
-         </div>
-      </div>
-      <div class="card mb-6 shadow-2xl overflow-hidden border-blue-900/20">
-         <div class="p-4 border-b border-slate-700/50 bg-slate-800/30 flex justify-between items-center">
-            <h3 class="text-sm font-bold flex items-center gap-2"><span class="w-1.5 h-4 bg-blue-500 rounded"></span> Stock Holdings</h3>
-            <div class="flex flex-col sm:flex-row sm:items-center text-[10px] sm:text-xs text-right">
-               <div><span class="text-slate-400">Inv: </span><span id="stock-header-inv" class="font-mono text-slate-200">₹0</span></div>
-               <div class="hidden sm:block mx-2 text-slate-600">|</div>
-               <div><span class="text-slate-400">P/L: </span><span id="stock-header-pnl" class="font-mono font-bold">₹0 (0%)</span></div>
-            </div>
-         </div>
-         <div class="overflow-x-auto">
-            <table class="w-full text-left" id="stockTable">
-               <thead>
-                  <tr class="text-slate-500 border-b border-slate-700 text-[10px] uppercase bg-slate-800/20">
-                     <th class="p-3 sticky left-0 bg-[#1e293b] z-10" onclick="sortTable('stockTable', 0)">Script</th>
-                     <th class="p-3 text-right" onclick="sortTable('stockTable', 1, true)">Day's P/L</th>
-                     <th class="p-3 text-right hidden md:table-cell" onclick="sortTable('stockTable', 2, true)">M.Cap</th>
-                     <th class="p-3 text-right hidden md:table-cell" onclick="sortTable('stockTable', 3, true)">P/E</th>
-                     <th class="p-3 text-right" onclick="sortTable('stockTable', 4, true)">Value</th>
-                     <th class="p-3 text-center" onclick="sortTable('stockTable', 5, true)">52W Range</th>
-                     <th class="p-3 text-right" onclick="sortTable('stockTable', 6, true)">Total P/L</th>
-                     <th class="p-3 text-right" onclick="sortTable('stockTable', 7, true)">Price</th>
-                  </tr>
-               </thead>
-               <tbody class="divide-y divide-slate-800 text-xs md:text-sm"></tbody>
-            </table>
-         </div>
-      </div>
-      <div class="card mb-6 shadow-2xl overflow-hidden border-yellow-900/20" id="etf-card">
-         <div class="p-4 border-b border-slate-700/50 bg-slate-800/30 flex justify-between items-center">
-            <h3 class="text-sm font-bold flex items-center gap-2"><span class="w-1.5 h-4 bg-yellow-500 rounded"></span> ETF Holdings</h3>
-            <div class="flex flex-col sm:flex-row sm:items-center text-[10px] sm:text-xs text-right">
-               <div><span class="text-slate-400">Inv: </span><span id="etf-header-inv" class="font-mono text-slate-200">₹0</span></div>
-               <div class="hidden sm:block mx-2 text-slate-600">|</div>
-               <div><span class="text-slate-400">P/L: </span><span id="etf-header-pnl" class="font-mono font-bold">₹0 (0%)</span></div>
-            </div>
-         </div>
-         <div class="overflow-x-auto">
-            <table class="w-full text-left" id="etfTable">
-               <thead>
-                  <tr class="text-slate-500 border-b border-slate-700 text-[10px] uppercase bg-slate-800/20">
-                     <th class="p-3 sticky left-0 bg-[#1e293b] z-10" onclick="sortTable('etfTable', 0)">Script</th>
-                     <th class="p-3 text-right" onclick="sortTable('etfTable', 1, true)">Day's P/L</th>
-                     <th class="p-3 text-right" onclick="sortTable('etfTable', 2, true)">Value</th>
-                     <th class="p-3 text-center" onclick="sortTable('etfTable', 3, true)">52W Range</th>
-                     <th class="p-3 text-right" onclick="sortTable('etfTable', 4, true)">Total P/L</th>
-                     <th class="p-3 text-right" onclick="sortTable('etfTable', 5, true)">Price</th>
-                  </tr>
-               </thead>
-               <tbody class="divide-y divide-slate-800 text-xs md:text-sm"></tbody>
-            </table>
-         </div>
-      </div>
-      <div class="card mb-8 shadow-2xl overflow-hidden border-purple-900/20">
-         <div class="p-4 border-b border-slate-700/50 bg-slate-800/30 flex justify-between items-center">
-            <h3 class="text-sm font-bold flex items-center gap-2"><span class="w-1.5 h-4 bg-purple-500 rounded"></span> Mutual Funds</h3>
-            <div class="flex flex-col sm:flex-row sm:items-center text-[10px] sm:text-xs text-right">
-               <div><span class="text-slate-400">Inv: </span><span id="mf-header-inv" class="font-mono text-slate-200">₹0</span></div>
-               <div class="hidden sm:block mx-2 text-slate-600">|</div>
-               <div><span class="text-slate-400">P/L: </span><span id="mf-header-pnl" class="font-mono font-bold">₹0 (0%)</span></div>
-            </div>
-         </div>
-         <div class="overflow-x-auto">
-            <table class="w-full text-left" id="mfTable">
-               <thead>
-                  <tr class="text-slate-500 border-b border-slate-700 text-[10px] uppercase bg-slate-800/20">
-                     <th class="p-3 sticky left-0 bg-[#1e293b] z-10" onclick="sortTable('mfTable', 0)">Fund Name</th>
-                     <th class="p-3 text-right hidden sm:table-cell" onclick="sortTable('mfTable', 1, true)">Units</th>
-                     <th class="p-3 text-right" onclick="sortTable('mfTable', 2, true)">Value</th>
-                     <th class="p-3 text-right" onclick="sortTable('mfTable', 3, true)">P/L</th>
-                     <th class="p-3 text-right" onclick="sortTable('mfTable', 4, true)">Total P/L</th>
-                  </tr>
-               </thead>
-               <tbody class="divide-y divide-slate-800 text-xs md:text-sm"></tbody>
-            </table>
-         </div>
-      </div>
-      <div id="notes-card" class="card mb-8 shadow-2xl overflow-hidden border-gray-900/20 hidden">
-         <div class="p-4 border-b border-slate-700/50 bg-slate-800/30">
-            <h3 class="text-sm font-bold flex items-center gap-2"><span class="w-1.5 h-4 bg-gray-500 rounded"></span> Notes</h3>
-         </div>
-         <div id="notes-content" class="p-4 text-sm text-slate-300 whitespace-pre-wrap">
-            
-         </div>
-      </div>
-      <div class="mt-8 text-center text-[10px] text-slate-500 font-mono uppercase tracking-widest">
-   App API Version: <span id="api-version">--</span>
-   App UI Version: <span id="ui-version">4.0.2</span>
-</div>
-      <script>
-         const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwMifiTbDrPYUvT5Bp9HyOVRiZvzkCs9ZPBzzqsgmuzjODXmwqP0i08EkgTfiUpf6PVwg/exec";
-         let investmentChart = null;
-         let brokerChart = null;
-         document.addEventListener('DOMContentLoaded', fetchData);
-         async function fetchData() {
-             const refreshIcon = document.getElementById('refresh-icon');
-             const refreshIconMobile = document.getElementById('refresh-icon-mobile');
-             const loader = document.getElementById('loader');
-             if (refreshIcon) refreshIcon.classList.add('animate-spin');
-             if (refreshIconMobile) refreshIconMobile.classList.add('animate-spin');
-             try {
-                 const response = await fetch(WEB_APP_URL);
-                 const data = await response.json();
-                 renderDashboard(data);
-                 renderMonthlyChart(data);
-                 renderBrokerChart(data);
-                 document.getElementById('api-version').innerText = data.version;
-                     
-                 const timeStr = new Date().toLocaleTimeString('en-IN', {
-                     hour: '2-digit',
-                     minute: '2-digit'
-                 });
-                 if (document.getElementById('last-updated')) document.getElementById('last-updated').innerText = `Last Sync: ${timeStr}`;
-                 if (document.getElementById('last-updated-mobile')) document.getElementById('last-updated-mobile').innerText = `Synced: ${timeStr}`;
-             } catch (error) {
-                 console.error("Error fetching data:", error);
-                 alert("Failed to sync. Check internet.");
-             } finally {
-                 if (refreshIcon) refreshIcon.classList.remove('animate-spin');
-                 if (refreshIconMobile) refreshIconMobile.classList.remove('animate-spin');
-                 loader.style.opacity = '0';
-                 setTimeout(() => loader.style.display = 'none', 500);
-             }
-         }
-         
-         function formatMarketCap(num) {
-             if (!num || isNaN(num) || num === 0) return "-";
-             const inCrores = num / 10000000;
-             return Math.round(inCrores).toLocaleString('en-IN') + ' Cr';
-         }
-
-         function calculateGoalCountdown(totalNetWorth, transactions) {
-            const GOAL = 10000000;
-            const remaining = GOAL - totalNetWorth;
-            if (remaining <= 0) {
-                return "Goal Achieved!";
-            }
-
-            const monthlyData = processMonthlyData(transactions);
-            const monthlyInvestments = monthlyData.values;
-
-            if (monthlyInvestments.length === 0) {
-                return "N/A";
-            }
-
-            const totalInvestment = monthlyInvestments.reduce((sum, amount) => sum + amount, 0);
-            const averageMonthlyInvestment = totalInvestment / monthlyInvestments.length;
-
-            if (averageMonthlyInvestment <= 0) {
-                return "N/A";
-            }
-
-            const monthsNeeded = remaining / averageMonthlyInvestment;
-            const years = Math.floor(monthsNeeded / 12);
-            const months = Math.round(monthsNeeded % 12);
-
-            return `${years}Y ${months}M`;
-        }
-         //preetam
-        function processMonthlyData(transactions) {
-
-    const monthlyMap = {};
-
-    const startDate = new Date(2026, 4, 1);
-    const endDate = new Date(2027, 3, 31);
-
-    let salePool = 0;
-
-    if (!transactions) {
-        return {
-            labels: [],
-            values: []
-        };
-    }
-
-    const sortedTransactions = [...transactions]
-        .sort((a, b) => new Date(a.date) - new Date(b.date));
-
-    sortedTransactions.forEach(txn => {
-
-        const date = new Date(txn.date);
-
-        if (
-            isNaN(date) ||
-            date < startDate ||
-            date > endDate
-        ) {
-            return;
-        }
-
-        const amount =
-            parseFloat(txn.amount) || 0;
-
-        const label =
-            date.toLocaleString('default', {
-                month: 'short',
-                year: '2-digit'
-            });
-
-        if (txn.action === 'SELL') {
-
-            salePool += amount;
-
-        }
-        else if (txn.action === 'BUY') {
-
-            let freshMoney = amount;
-
-            if (salePool > 0) {
-
-                const adjustment =
-                    Math.min(
-                        salePool,
-                        amount
-                    );
-
-                freshMoney -= adjustment;
-                salePool -= adjustment;
-            }
-
-            if (freshMoney > 0) {
-
-                monthlyMap[label] =
-                    (monthlyMap[label] || 0) +
-                    freshMoney;
-            }
-        }
-    });
-
-    const sortedLabels =
-        Object.keys(monthlyMap)
-        .sort((a, b) => new Date(a) - new Date(b));
-
-    return {
-        labels: sortedLabels,
-        values: sortedLabels.map(
-            l => monthlyMap[l]
-        )
-    };
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Portfolio Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js"></script>
+<style>
+:root {
+  --bg: #0a0e1f; --panel: rgba(20, 26, 52, .72); --panel-2: rgba(255, 255, 255, .03);
+  --border: rgba(129, 140, 248, .16); --text: #eef2ff; --muted: #8b93b8; --grid: rgba(139, 147, 184, .12);
+  --accent: #22d3ee; --pink: #ff3d7f; --violet: #8b5cf6; --cyan: #22d3ee; --amber: #fbbf24;
+  --green: #34d399; --red: #fb7185;
+  --stock: #22d3ee; --etf: #fbbf24; --mf: #a78bfa;
+  --grad: linear-gradient(135deg, #ff3d7f 0%, #8b5cf6 55%, #22d3ee 100%);
+  color-scheme: dark;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  box-sizing: border-box;
 }
-         
-         function renderMonthlyChart(data) {
-             const ctx = document.getElementById('investmentChart').getContext('2d');
-             Chart.register(ChartDataLabels);
-             const chartData = processMonthlyData(data.Transactions || []);
-             const isMobile = window.innerWidth < 768;
-             if (investmentChart) investmentChart.destroy();
-             investmentChart = new Chart(ctx, {
-                 type: 'bar',
-                 data: {
-                     labels: chartData.labels,
-                     datasets: [{
-                         data: chartData.values,
-                         backgroundColor: 'rgba(59, 130, 246, 0.7)',
-                         borderColor: '#3b82f6',
-                         borderWidth: 1,
-                         borderRadius: 4,
-                         barPercentage: 0.7
-                     }]
-                 },
-                 options: {
-                     responsive: true,
-                     maintainAspectRatio: false,
-                     layout: {
-                         padding: {
-                             top: 25
-                         }
-                     },
-                     plugins: {
-                         legend: {
-                             display: false
-                         },
-                         datalabels: {
-                             anchor: 'end',
-                             align: 'top',
-                             color: '#60a5fa',
-                             font: {
-                                 weight: 'bold',
-                                 size: isMobile ? 9 : 11
-                             },
-                             formatter: (v) => '₹' + v.toLocaleString('en-IN', {maximumFractionDigits:0})
-                         }
-                     },
-                     scales: {
-                         y: {
-                             display: false
-                         },
-                         x: {
-                             grid: {
-                                 display: false
-                             },
-                             ticks: {
-                                 color: '#94a3b8',
-                                 font: {
-                                     size: isMobile ? 9 : 11
-                                 }
-                             }
-                         }
-                     }
-                 }
-             });
-         }
-         
-        
-         function renderBrokerChart(data) {
-             const brokerTotals = {};
-             ['Stock','ETF','MF'].forEach(type => {
-                 if(!data[type]) return;
-                 Object.values(data[type]).forEach(asset => {
-                     const broker = asset.broker || 'Unknown';
-                     const value = asset.currentValue || ((asset.livePrice || 0) * (asset.units || 0));
-                     brokerTotals[broker] = (brokerTotals[broker] || 0) + value;
-                 });
-             });
+[hidden] { display: none !important; }
+img, canvas, svg { max-width: 100%; }
+.app { max-width: 100vw; overflow-x: clip; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 96px; }
+body {
+  margin: 0; min-height: 100vh; color: var(--text);
+  font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background:
+    radial-gradient(900px 500px at 0% -10%, rgba(139, 92, 246, .22), transparent 60%),
+    radial-gradient(800px 500px at 100% 0%, rgba(34, 211, 238, .16), transparent 60%),
+    radial-gradient(700px 500px at 60% 110%, rgba(255, 61, 127, .12), transparent 60%),
+    var(--bg);
+  -webkit-tap-highlight-color: transparent;
+}
+a { color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--cyan); outline-offset: 2px;
+}
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.pos { color: var(--green); }
+.neg { color: var(--red); }
+.num { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 
-             const labels = Object.keys(brokerTotals);
-             const values = labels.map(x => brokerTotals[x]);
-             const total = values.reduce((a,b)=>a+b,0);
+/* ---------- shell ---------- */
+.app { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
+.sidebar {
+  position: sticky; top: 0; height: 100vh; padding: calc(22px + env(safe-area-inset-top, 0px)) 16px 22px;
+  background: rgba(10, 14, 31, .6); border-right: 1px solid var(--border);
+  backdrop-filter: blur(12px); display: flex; flex-direction: column; gap: 22px;
+}
+.brand { display: flex; align-items: center; gap: 12px; padding: 4px 8px; }
+.logo {
+  width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center;
+  background: var(--grad); font-weight: 800; color: #fff; box-shadow: 0 8px 24px rgba(255, 61, 127, .35);
+}
+.brand-name { font-weight: 700; letter-spacing: .02em; }
+.brand-sub { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .14em; }
+.nav-label { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); padding: 0 10px; }
+.nav { display: flex; flex-direction: column; gap: 4px; }
+.nav a {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px;
+  text-decoration: none; color: var(--muted); transition: background .2s, color .2s;
+}
+.nav a:hover { background: rgba(255, 255, 255, .04); color: var(--text); }
+.nav a[aria-current="true"] {
+  color: var(--text); background: linear-gradient(90deg, rgba(139, 92, 246, .28), rgba(34, 211, 238, .06));
+  box-shadow: inset 3px 0 0 var(--cyan);
+}
+.nav svg { width: 18px; height: 18px; flex: none; }
+.side-foot { margin-top: auto; padding: 14px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--border); }
+.side-foot .big-s { font-size: 13px; font-weight: 600; margin-top: 4px; }
 
-             const ctx = document.getElementById('brokerChart').getContext('2d');
+.main { min-width: 0; padding: 22px 26px 40px; }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 20px; }
+.page-title { font-size: 22px; font-weight: 700; letter-spacing: -.01em; margin: 0; }
+.page-sub { font-size: 12px; color: var(--muted); }
+.btn-sync {
+  display: inline-flex; align-items: center; gap: 8px; font: inherit; font-size: 13px; font-weight: 600;
+  padding: 10px 16px; border-radius: 999px; border: 0; cursor: pointer; color: #fff; background: var(--grad);
+  box-shadow: 0 10px 28px rgba(139, 92, 246, .35); transition: transform .15s, box-shadow .2s;
+}
+.btn-sync:hover { transform: translateY(-1px); box-shadow: 0 14px 34px rgba(139, 92, 246, .45); }
+.btn-sync:disabled { opacity: .7; cursor: default; transform: none; }
+.btn-sync svg { width: 16px; height: 16px; }
+.btn-sync.is-syncing svg { animation: spin .9s linear infinite; }
 
-             if(brokerChart) brokerChart.destroy();
+.error {
+  color: #fecdd3; background: rgba(251, 113, 133, .1); border: 1px solid rgba(251, 113, 133, .35);
+  border-radius: 12px; padding: 10px 14px; margin: 0 0 16px; font-size: 13px;
+}
+.error:empty { display: none; }
 
-             brokerChart = new Chart(ctx, {
-                 type:'bar',
-                 data:{
-                     labels:labels,
-                     datasets:[{data:values,borderWidth:1,borderRadius:6}]
-                 },
-                 options:{
-                     indexAxis:'y',
-                     responsive:true,
-                     maintainAspectRatio:false,
-                     plugins:{
-                         legend:{display:false},
-                         datalabels:{
-                             color:'#ffffff',
-                             anchor:'end',
-                             align:'right',
-                             formatter:(value)=>{
-                                 const pct = total > 0 ? (value/total*100) : 0;
-                                 return '₹' + value.toLocaleString('en-IN',{maximumFractionDigits:0}) + ' (' + pct.toFixed(1) + '%)';
-                             }
-                         }
-                     }
-                 }
-             });
-         }
+/* ---------- panels ---------- */
+.section { scroll-margin-top: 90px; margin-bottom: 18px; }
+.card {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 20px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .04);
+  backdrop-filter: blur(10px); min-width: 0;
+}
+.card h2 {
+  font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted);
+  margin: 0 0 14px; font-weight: 600;
+}
+.label { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.grid-2 { display: grid; gap: 18px; grid-template-columns: 1fr; }
+.grid-3 { display: grid; gap: 18px; grid-template-columns: 1fr; }
+@media (min-width: 1100px) {
+  .grid-2 { grid-template-columns: 1fr 1fr; }
+  .grid-2.wide { grid-template-columns: 1fr 1.5fr; }
+  .grid-2.hero-row { grid-template-columns: 1fr 1.7fr; }
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+}
 
-        // Merges broker-specific holdings of the same underlying symbol (e.g. "NSE:TCS__Groww"
-        // and "NSE:TCS__Kite") into a single entity, summing quantities/amounts and keeping
-        // a list of brokers involved. Does not touch the raw data object passed in.
-        function groupBySymbol(items) {
-            if (!items) return items;
-            const grouped = {};
-            Object.keys(items).forEach(key => {
-                const item = items[key];
-                const sym = item.symbol || key.split('__')[0];
-                if (!grouped[sym]) {
-                    grouped[sym] = Object.assign({}, item, {
-                        brokers: [item.broker],
-                        units: item.units || 0,
-                        invested: item.invested || 0,
-                        currentValue: item.currentValue || 0,
-                        pnl: item.pnl || 0,
-                        dayPnl: item.dayPnl || 0
-                    });
-                } else {
-                    const g = grouped[sym];
-                    g.units += (item.units || 0);
-                    g.invested += (item.invested || 0);
-                    g.currentValue += (item.currentValue || 0);
-                    g.pnl += (item.pnl || 0);
-                    g.dayPnl += (item.dayPnl || 0);
-                    if (item.broker && g.brokers.indexOf(item.broker) === -1) g.brokers.push(item.broker);
-                }
-            });
-            Object.values(grouped).forEach(g => {
-                g.pnlPct = g.invested > 0 ? ((g.currentValue - g.invested) / g.invested) * 100 : 0;
-                g.broker = g.brokers.join(' + ');
-            });
-            return grouped;
-        }
+/* hero */
+.hero-card { position: relative; overflow: hidden; }
+.hero-card::after {
+  content: ""; position: absolute; right: -80px; top: -80px; width: 260px; height: 260px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 61, 127, .35), transparent 65%); pointer-events: none;
+}
+.big {
+  font-size: clamp(34px, 5vw, 52px); font-weight: 800; letter-spacing: -.02em; margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(90deg, #ffffff, #c4b5fd 60%, #67e8f9);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.strong { font-weight: 700; font-variant-numeric: tabular-nums; }
+.chip {
+  font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--panel-2);
+}
+.chip.pos { background: rgba(52, 211, 153, .12); border-color: rgba(52, 211, 153, .4); color: var(--green); }
+.chip.neg { background: rgba(251, 113, 133, .12); border-color: rgba(251, 113, 133, .4); color: var(--red); }
+.goal { margin-top: 20px; }
+.goal-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.goal-head b { color: var(--text); font-weight: 700; }
+.bar { height: 10px; border-radius: 999px; background: rgba(255, 255, 255, .06); overflow: hidden; }
+.bar > i {
+  display: block; height: 100%; width: 0; border-radius: 999px; background: var(--grad);
+  box-shadow: 0 0 14px rgba(139, 92, 246, .6); transition: width .8s ease;
+}
+.goal p { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
 
-        function renderDashboard(data) {
-			const watchlistBody = document.querySelector('#watchlistTable tbody');
-			const stockBody = document.querySelector('#stockTable tbody');
-			const etfBody = document.querySelector('#etfTable tbody');
-			const mfBody = document.querySelector('#mfTable tbody');
-			watchlistBody.innerHTML = '';
-			stockBody.innerHTML = '';
-			etfBody.innerHTML = '';
-			mfBody.innerHTML = '';
-			let tInv = 0,
-				tVal = 0,
-				sInv = 0,
-				sVal = 0,
-				eInv = 0,
-				eVal = 0,
-				mInv = 0,
-				mVal = 0,
-				sDayPnl = 0,
-				eDayPnl = 0,
-				mDayPnl = 0,
-				count = 0;
-			const renderWatchlist = (items, body) => {
-				if (!items) return;
-				Object.keys(items).forEach(symbol => {
-					const item = items[symbol];
-					const range = (item.high52 > item.low52) ? ((item.price - item.low52) / (item.high52 - item.low52)) * 100 : 50;
-					const dayChange = item.changepct || 0;
-					const dayColor = dayChange >= 0 ? 'text-green-400' : 'text-red-400';
-					const cleanSymbol = symbol.split('__')[0];
-const tvSymbol = cleanSymbol.includes(':') ? cleanSymbol : `NSE:${cleanSymbol}`;
-					body.innerHTML +=
-						`
-            <tr class="hover:bg-slate-800/50 transition-colors">
-            <td class="p-3 font-bold text-slate-200 sticky left-0 bg-[#1e293b] border-r border-slate-700/50">
-            <a href="https://www.tradingview.com/chart/?symbol=${tvSymbol}" 
-               target="_blank" 
-               rel="noopener noreferrer" 
-               class="hover:text-blue-400 transition-colors decoration-dotted underline-offset-4 hover:underline">
-                ${item.name || item.companyName || item.assetName || item.displayName || cleanSymbol}
-            </a>
-            <span class="text-[9px] text-slate-500 block truncate max-w-[80px] sm:max-w-none">
-                ${cleanSymbol}
-            </span>
-            </td>
-            
-            <td class="p-3 text-right font-semibold ${dayColor} whitespace-nowrap">
-            ${dayChange > 0 ? '+' : ''}${(dayChange || 0).toFixed(2)}%
-            </td>
-            <td class="p-3 text-right font-mono text-slate-300">
-            ${formatMarketCap(item.marketcap)}
-            </td>
-            
-            <td class="p-3 text-right font-mono text-slate-400">
-            ${item.pe || '--'}
-            </td>
-            
-            <td class="p-3">
-            <div class="range-container">
-                <div class="range-labels"><span>L</span><span>H</span></div>
-                <div class="range-bar-bg">
-                    <div class="range-needle" style="left: ${Math.min(100, Math.max(0, range))}%"></div>
-                </div>
+/* KPI tiles */
+.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.tile {
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+  transition: transform .2s, border-color .2s;
+}
+.tile:hover { transform: translateY(-2px); border-color: rgba(34, 211, 238, .35); }
+.tile .v { font-size: 20px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.tile .s {
+  display: inline-block; margin-top: 8px; font-size: 11px; padding: 2px 9px; border-radius: 999px;
+  background: rgba(139, 92, 246, .16); color: #c4b5fd;
+}
+
+/* asset cards */
+.asset { position: relative; overflow: hidden; }
+.asset::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--c);
+  box-shadow: 0 0 18px var(--c);
+}
+.asset h2 { color: var(--c); }
+.asset .row {
+  display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid rgba(255, 255, 255, .05);
+}
+.asset .row:last-child { border-bottom: 0; }
+
+/* charts */
+.chartbox { position: relative; height: 280px; }
+.chart-note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+/* planner */
+.planner { display: grid; gap: 14px; grid-template-columns: 1fr; }
+@media (min-width: 700px) { .planner { grid-template-columns: repeat(3, 1fr); } }
+.field label { display: block; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.result { font-size: 26px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.result.grad {
+  background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+/* inputs */
+textarea, input[type=search], input[type=number], select {
+  font: inherit; font-size: 13px; color: var(--text); background: rgba(5, 8, 20, .6);
+  border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px;
+}
+input[type=number] { width: 100%; }
+textarea { width: 100%; min-height: 110px; font-family: ui-monospace, monospace; font-size: 12px; }
+input[type=search] { min-width: 220px; }
+.btn {
+  font: inherit; font-size: 13px; font-weight: 600; padding: 9px 16px; border-radius: 999px; border: 0;
+  cursor: pointer; color: #fff; background: var(--grad);
+}
+.btn:hover { filter: brightness(1.08); }
+
+/* tables */
+.cardhead { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.cardhead h2 { margin: 0; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tab {
+  font: inherit; font-size: 12px; padding: 6px 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: transparent; color: var(--muted);
+}
+.tab[aria-pressed="true"] { background: var(--grad); border-color: transparent; color: #fff; }
+.tablewrap { overflow-x: auto; margin: 0 -20px; padding: 0 20px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 12px 10px; border-bottom: 1px solid rgba(255, 255, 255, .05); text-align: left; vertical-align: middle; }
+th { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; white-space: nowrap; }
+th.num { text-align: right; }
+tbody tr { transition: background .15s; }
+tbody tr:hover { background: rgba(139, 92, 246, .07); }
+.sortbtn { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-transform: inherit; letter-spacing: inherit; }
+.sortbtn:hover { color: var(--cyan); }
+td.sticky { position: sticky; left: 0; background: #131a33; z-index: 1; }
+.name { font-weight: 600; }
+.name a { color: var(--text); text-decoration: none; border-bottom: 1px dotted var(--muted); }
+.name a:hover { color: var(--cyan); }
+.sub { font-size: 11px; color: var(--muted); }
+.tag { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; border: 1px solid currentColor; }
+.range { width: 110px; margin-left: auto; }
+.range .lh { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); }
+.range .track { position: relative; height: 6px; margin-top: 3px; border-radius: 3px; background: linear-gradient(90deg, #fb7185, #fbbf24, #34d399); }
+.range .dot { position: absolute; top: -3px; width: 4px; height: 12px; background: #fff; border-radius: 2px; transform: translateX(-50%); box-shadow: 0 0 8px rgba(255, 255, 255, .8); }
+.empty-cell { text-align: center; color: var(--muted); padding: 22px; }
+.bench-table td:first-child { color: var(--muted); }
+details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-top: 14px; }
+.notes { line-height: 1.7; color: var(--text); }
+.footer { text-align: center; font-size: 11px; color: var(--muted); font-family: ui-monospace, monospace; margin-top: 28px; letter-spacing: .08em; }
+
+@media (max-width: 900px) {
+  .app { grid-template-columns: 1fr; }
+  .sidebar {
+    position: sticky; top: 0; height: auto; z-index: 20; flex-direction: row; align-items: center;
+    padding: 10px 14px; gap: 12px; overflow-x: auto;
+  }
+  .brand, .nav-label, .side-foot { display: none; }
+  .nav { flex-direction: row; gap: 6px; }
+  .nav a { white-space: nowrap; padding: 8px 12px; }
+  .main { padding: 16px; }
+  .hide-sm { display: none; }
+}
+
+/* ---------- sync overlay ---------- */
+.overlay {
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+  background: rgba(5, 8, 20, .55); backdrop-filter: blur(6px);
+  animation: fade .2s ease;
+}
+.sync-card {
+  display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 36px;
+  border-radius: 20px; background: rgba(20, 26, 52, .92); border: 1px solid var(--border);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .55), 0 0 60px rgba(139, 92, 246, .25);
+  text-align: center;
+}
+.spinner {
+  width: 56px; height: 56px; border-radius: 50%;
+  border: 4px solid rgba(255, 255, 255, .08); border-top-color: var(--cyan); border-right-color: var(--pink);
+  animation: spin .9s linear infinite; box-shadow: 0 0 24px rgba(34, 211, 238, .35);
+}
+.sync-title { font-weight: 700; font-size: 15px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- phones ---------- */
+@media (max-width: 640px) {
+  body { font-size: 13px; }
+  .main { padding: 12px 12px calc(28px + env(safe-area-inset-bottom, 0px)); }
+  .sidebar { padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 8px; gap: 8px; }
+  .nav a { min-height: 44px; padding: 8px 12px; font-size: 13px; }
+  .nav a svg { width: 16px; height: 16px; }
+  .topbar { margin-bottom: 14px; }
+  .page-title { font-size: 19px; }
+  .btn-sync { padding: 9px 14px; font-size: 12px; }
+  .card { padding: 16px; border-radius: 16px; }
+  .card h2 { margin-bottom: 12px; }
+  .big { font-size: 34px; }
+  .chips { gap: 6px; }
+  .goal { margin-top: 16px; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tile { padding: 12px; }
+  .tile .v { font-size: 17px; }
+  .chartbox { height: 230px; }
+  .tablewrap { margin: 0 -16px; padding: 0 16px; }
+  th, td { padding: 10px 6px; }
+  .range { width: 80px; }
+  .cardhead { gap: 10px; }
+  .cardhead select, .cardhead input[type=search] { width: 100%; min-width: 0; }
+  .tabs { width: 100%; }
+  .tab { flex: 1 1 auto; text-align: center; }
+  /* 16px inputs stop iOS from zooming in on focus */
+  input, select, textarea { font-size: 16px; }
+  .sync-card { padding: 22px 26px; margin: 0 16px; }
+  .overlay { padding: 0; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <aside class="sidebar" aria-label="Sections">
+    <div class="brand">
+      <div class="logo">P</div>
+      <div>
+        <div class="brand-name">Portfolio</div>
+        <div class="brand-sub">Dashboard</div>
+      </div>
+    </div>
+    <div class="nav-label">Menu</div>
+    <nav class="nav">
+      <a href="#overview" aria-current="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>
+        <span>Overview</span>
+      </a>
+      <a href="#holdings" aria-current="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>
+        <span>Holdings</span>
+      </a>
+      <a href="#benchmark" aria-current="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>
+        <span>NIFTY 50</span>
+      </a>
+      <a href="#planner" aria-current="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg>
+        <span>Goal planner</span>
+      </a>
+      <a href="#transactions" aria-current="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <span>Transactions</span>
+      </a>
+    </nav>
+    <div class="side-foot">
+      <div class="label">Last synced</div>
+      <div class="big-s" id="sideSync">--</div>
+    </div>
+  </aside>
+
+  <div class="main">
+
+    <header class="topbar">
+      <div>
+        <h1 class="page-title">Overview</h1>
+        <div id="asOf" class="page-sub">Connecting to the portfolio API…</div>
+      </div>
+      <button class="btn-sync" type="button" id="btnSync">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+        Sync now
+      </button>
+    </header>
+
+    <p id="loadError" class="error" role="alert"></p>
+
+    <section class="card empty section" id="emptyState">
+      <h2>Loading</h2>
+      <p class="muted" style="margin:0">Fetching your portfolio from the API. If it can't be reached, the reason appears above.</p>
+    </section>
+
+    <main id="dash" hidden>
+
+      <section class="section" id="overview">
+        <div class="grid-2 hero-row" style="margin-bottom:18px">
+          <div class="card hero-card">
+            <div class="label">Total net worth</div>
+            <div id="netWorth" class="big">₹0</div>
+            <div class="chips">
+              <span class="muted small">Wealth created</span>
+              <span id="wcValue" class="strong"></span>
+              <span id="wcPct" class="chip"></span>
+              <span class="muted small">XIRR</span>
+              <span id="xirr" class="chip">--</span>
             </div>
-            </td>
-            
-            <td class="p-3 text-right font-mono text-slate-200 whitespace-nowrap">
-            ₹${(item.price || 0).toLocaleString('en-IN')}
-            </td>
-            </tr>`;
-				});
-			};
-			renderWatchlist(data.Watchlist, watchlistBody);
-			const renderEquityRows = (items, body, isEtf) => {
-				if (!items) return;
-				Object.keys(items).forEach(symbol => {
-					const item = items[symbol];
-					if (item.units <= 0) return;
-					count++;
-					const val = (item.livePrice || 0) * item.units;
-					const pnl = val - item.invested;
-					const dayPnl = item.dayPnl || 0;
-					if (isEtf) {
-						eInv += item.invested;
-						eVal += val;
-						eDayPnl += dayPnl;
-					} else {
-						sInv += item.invested;
-						sVal += val;
-						sDayPnl += dayPnl;
-					}
-					tInv += item.invested;
-					tVal += val;
-					const range = (item.high52 > item.low52) ? ((item.livePrice - item.low52) / (item.high52 - item.low52)) * 100 : 50;
-					const dayChange = item.changePct || 0;
-					const dayColor = dayChange >= 0 ? 'text-green-400' : 'text-red-400';
-					// Helper to ensure the symbol is formatted for TradingView (e.g., NSE:SYMBOL)
-					const cleanSymbol = symbol.split('__')[0];
-const tvSymbol = cleanSymbol.includes(':') ? cleanSymbol : `NSE:${cleanSymbol}`;
-					body.innerHTML += `
-            <tr class="hover:bg-slate-800/50 transition-colors">
-            <td class="p-3 font-bold text-slate-200 sticky left-0 bg-[#1e293b] border-r border-slate-700/50">
-            <a href="https://www.tradingview.com/chart/?symbol=${tvSymbol}" 
-               target="_blank" 
-               rel="noopener noreferrer" 
-               class="hover:text-blue-400 transition-colors decoration-dotted underline-offset-4 hover:underline">
-                ${item.name}
-            </a>
-            <span class="text-[9px] text-slate-500 block truncate max-w-[80px] sm:max-w-none">
-                ${symbol}${item.broker ? ' · ' + item.broker : ''}
-            </span>
-            </td>
-            <td class="p-3 text-right whitespace-nowrap" data-sort-value="${dayChange.toFixed(2)}">
-               <div class="font-semibold ${dayColor}">${dayChange > 0 ? '+' : ''}${dayChange.toFixed(2)}%</div>
-               <div class="text-[9px] ${dayPnl >= 0 ? 'text-green-400' : 'text-red-400'}">₹${(dayPnl || 0).toLocaleString('en-IN', {maximumFractionDigits:0})}</div>
-            </td>
-            ${!isEtf ? `
-            <td class="p-3 text-right font-mono text-slate-300 hidden md:table-cell">
-            ${formatMarketCap(item.marketCap)}
-            </td>
-            
-            <td class="p-3 text-right font-mono text-slate-400 hidden md:table-cell">
-            ${item.pe || '--'}
-            </td>` : ''}
-            
-            <td class="p-3 text-right font-semibold whitespace-nowrap"> 
-            ₹${(val || 0).toLocaleString('en-IN', {maximumFractionDigits:0})}
-            <div class="text-[9px] text-slate-500 font-normal hidden sm:block">
-                ${item.units} Qty
+            <div class="goal">
+              <div class="goal-head"><span>Goal <b>₹1 Cr</b></span><span id="goalPct"><b>0%</b></span></div>
+              <div class="bar"><i id="goalBar"></i></div>
+              <p id="goalEta"></p>
             </div>
-            </td>
-            
-            <td class="p-3">
-            <div class="range-container">
-                <div class="range-labels"><span>L</span><span>H</span></div>
-                <div class="range-bar-bg">
-                    <div class="range-needle" style="left: ${Math.min(100, Math.max(0, range))}%"></div>
-                </div>
+            <div class="goal" id="targetBlock" hidden>
+              <div class="goal-head"><span id="targetLabel">1-year target</span><span id="targetPct"><b>0%</b></span></div>
+              <div class="bar"><i id="targetBar"></i></div>
+              <p id="targetEta"></p>
             </div>
-            </td>
-            
-            <td class="p-3 text-right ${pnl >= 0 ? 'text-green-400' : 'text-red-400'} font-bold whitespace-nowrap">
-            ${(item.invested > 0 ? (pnl/item.invested*100) : 0).toFixed(1)}%
-            </td>
-            
-            <td class="p-3 text-right font-mono text-slate-200 whitespace-nowrap">
-            ₹${(item.livePrice || 0).toLocaleString('en-IN')}
-            </td>
-            </tr>`;
-				});
-			};
-			// 1. Process Stocks
-			renderEquityRows(groupBySymbol(data.Stock), stockBody, false);
-			// 2. Process ETFs
-			renderEquityRows(groupBySymbol(data.ETF), etfBody, true);
-			const etfCard = document.getElementById('etf-card');
-			if (etfCard) etfCard.style.display = (eVal > 0 || eInv > 0) ? 'block' : 'none';
-			// 3. Process Mutual Funds
-			if (data.MF) {
-				const groupedMF = groupBySymbol(data.MF);
-				Object.keys(groupedMF).forEach(symbol => {
-					const item = groupedMF[symbol];
-					if (item.units <= 0) return;
-					count++;
-					const val = item.currentValue || 0;
-					const pnl = val - item.invested;
-					const dayPnl = item.dayPnl || 0;
-					mInv += item.invested;
-					mVal += val;
-					mDayPnl += dayPnl;
-					tInv += item.invested;
-					tVal += val;
-					mfBody.innerHTML += `<tr><td class="p-3 font-bold text-slate-200 sticky left-0 bg-[#1e293b] border-r border-slate-700/50"><span class="block truncate max-w-[120px] sm:max-w-none">${item.name}</span><span class="text-[9px] text-slate-500 block truncate max-w-[120px] sm:max-w-none">${item.broker || ''}</span></td><td class="p-3 text-right hidden sm:table-cell">${item.units.toFixed(1)}</td><td class="p-3 text-right font-semibold whitespace-nowrap">₹${(val || 0).toLocaleString('en-IN', {maximumFractionDigits:0})}</td><td class="p-3 text-right ${pnl >= 0 ? 'text-green-400' : 'text-red-400'} font-bold whitespace-nowrap">${(item.invested > 0 ? (pnl/item.invested*100) : 0).toFixed(1)}%</td><td class="p-3 text-right ${pnl >= 0 ? 'text-green-400' : 'text-red-400'} font-bold whitespace-nowrap">₹${(pnl || 0).toLocaleString('en-IN', {maximumFractionDigits:0})}</td></tr>`;
-				});
-			}
-			// Update Notes Panel
-			if (data.Notes && data.Notes.trim() !== "") {
-				const notesCard = document.getElementById('notes-card');
-				const notesContent = document.getElementById('notes-content');
-				if (notesCard && notesContent) {
-					notesContent.innerHTML = data.Notes;
-					notesCard.classList.remove('hidden');
-				}
-			}
-			// 3. Update DOM Dashboard Elements
-			document.getElementById('total-net-worth').innerText = `₹${tVal.toLocaleString('en-IN', {maximumFractionDigits:0})}`;
-			document.getElementById('total-invested').innerText = `₹${tInv.toLocaleString('en-IN', {maximumFractionDigits:0})}`;
-			document.getElementById('assets-count').innerText = `${count} Scrips`;
-			const eqPct = tVal > 0 ? Math.round((sVal / tVal) * 100) : 0;
-			const etfPct = tVal > 0 ? Math.round((eVal / tVal) * 100) : 0;
-			const mfPct = tVal > 0 ? Math.round((mVal / tVal) * 100) : 0;
-			document.getElementById('stock-asset-ratio').innerText = `${eqPct}%`;
-			document.getElementById('etf-asset-ratio').innerText = `${etfPct}%`;
-			document.getElementById('mf-asset-ratio').innerText = `${mfPct}%`;
-			const totalGain = tVal - tInv;
-			const portfolio = data.Portfolio || {};
-			const wealthCreated = portfolio.wealthCreated !== undefined ? portfolio.wealthCreated : totalGain;
-			const wealthCreatedPct = tInv > 0 ? (wealthCreated / tInv * 100) : 0;
-			const xirr = portfolio.xirr !== undefined ? portfolio.xirr : null;
-			document.getElementById('total-pnl-value').innerText = `${wealthCreated >= 0 ? '▲' : '▼'} ₹${Math.abs(wealthCreated).toLocaleString('en-IN', {maximumFractionDigits:0})}`;
-			document.getElementById('total-pnl-value').className = wealthCreated >= 0 ? 'text-green-400 font-bold text-sm md:text-base' : 'text-red-400 font-bold text-sm md:text-base';
-			document.getElementById('total-pnl-pct').innerText = `${wealthCreatedPct.toFixed(2)}%`;
-			document.getElementById('total-pnl-pct').className = `text-[10px] md:text-xs px-2 py-0.5 rounded border ${wealthCreated >= 0 ? 'text-green-400 border-green-500/30 bg-green-500/10' : 'text-red-400 border-red-500/30 bg-red-500/10'}`;
-			const xirrEl = document.getElementById('xirr-value');
-			if (xirr !== null) {
-				xirrEl.innerText = `${xirr >= 0 ? '+' : ''}${xirr.toFixed(2)}%`;
-				xirrEl.className = `text-[10px] md:text-xs px-2 py-0.5 rounded border font-bold ${xirr >= 0 ? 'text-green-400 border-green-500/30 bg-green-500/10' : 'text-red-400 border-red-500/30 bg-red-500/10'}`;
-			} else {
-				xirrEl.innerText = '--';
-			}
+          </div>
 
-			const realizedProfit = portfolio.realizedProfit !== undefined ? portfolio.realizedProfit : 0;
-			const realizedLoss = portfolio.realizedLoss !== undefined ? portfolio.realizedLoss : 0;
-			const unrealizedPL = portfolio.unrealizedPL !== undefined ? portfolio.unrealizedPL : totalGain;
-			const unrealizedPLPct = portfolio.unrealizedPLPct !== undefined ? portfolio.unrealizedPLPct : (tInv > 0 ? (unrealizedPL/tInv*100) : 0);
-			document.getElementById('realized-profit').innerText = `₹${realizedProfit.toLocaleString('en-IN', {maximumFractionDigits:0})}`;
-			document.getElementById('realized-loss').innerText = `₹${Math.abs(realizedLoss).toLocaleString('en-IN', {maximumFractionDigits:0})}`;
-			const unrealizedEl = document.getElementById('unrealized-pnl');
-			unrealizedEl.innerText = `${unrealizedPL >= 0 ? '▲' : '▼'} ₹${Math.abs(unrealizedPL).toLocaleString('en-IN', {maximumFractionDigits:0})}`;
-			unrealizedEl.className = `text-lg md:text-2xl font-mono mt-1 truncate ${unrealizedPL >= 0 ? 'text-green-400' : 'text-red-400'}`;
-			document.getElementById('unrealized-pnl-pct').innerText = `${unrealizedPLPct.toFixed(2)}%`;
-			
-			const progress = Math.min((tVal / 10000000) * 100, 100);
-			document.getElementById('goal-progress-bar').style.width = `${progress}%`;
-			document.getElementById('goal-pct-text').innerText = `${progress.toFixed(1)}%`;
-			const countdown = calculateGoalCountdown(tVal, data.Transactions);
-			document.getElementById('goal-countdown').innerText = `~ ${countdown}`;
-			document.getElementById('stock-value').innerText = `₹${sVal.toLocaleString('en-IN', {maximumFractionDigits:0})}`;
-			
-			const sGain = sVal - sInv;
-			const stockDayPct = sVal > 0 ? (sDayPnl / sVal) * 100 : 0;
-document.getElementById('stock-overall-return').innerHTML =
-`<span class="${sGain >= 0 ? 'text-green-400' : 'text-red-400'}">${sGain >= 0 ? '+' : ''}₹${sGain.toLocaleString('en-IN',{maximumFractionDigits:0})} (${(sInv > 0 ? (sGain/sInv*100) : 0).toFixed(1)}%)</span>`;
-document.getElementById('stock-today-change').innerHTML =
-`<span class="${sDayPnl >= 0 ? 'text-green-400' : 'text-red-400'}">${sDayPnl >= 0 ? '+' : ''}₹${Math.abs(sDayPnl).toLocaleString('en-IN',{maximumFractionDigits:0})} (${stockDayPct.toFixed(2)}%)</span>`;
-			document.getElementById('stock-header-inv').innerText = `₹${sInv.toLocaleString('en-IN', {maximumFractionDigits:0})}`;
-			document.getElementById('stock-header-pnl').innerHTML = `<span class="${sGain >= 0 ? 'text-green-400' : 'text-red-400'}">${sGain >= 0 ? '+' : ''}₹${sGain.toLocaleString('en-IN', {maximumFractionDigits:0})} (${(sInv > 0 ? (sGain/sInv*100) : 0).toFixed(1)}%)</span>`;
-			document.getElementById('etf-value').innerText = `₹${eVal.toLocaleString('en-IN', {maximumFractionDigits:0})}`;
-			
-			const eGain = eVal - eInv;
-			const etfDayPct = eVal > 0 ? (eDayPnl / eVal) * 100 : 0;
-document.getElementById('etf-overall-return').innerHTML =
-`<span class="${eGain >= 0 ? 'text-green-400' : 'text-red-400'}">${eGain >= 0 ? '+' : ''}₹${eGain.toLocaleString('en-IN',{maximumFractionDigits:0})} (${(eInv > 0 ? (eGain/eInv*100) : 0).toFixed(1)}%)</span>`;
-document.getElementById('etf-today-change').innerHTML =
-`<span class="${eDayPnl >= 0 ? 'text-green-400' : 'text-red-400'}">${eDayPnl >= 0 ? '+' : ''}₹${Math.abs(eDayPnl).toLocaleString('en-IN',{maximumFractionDigits:0})} (${etfDayPct.toFixed(2)}%)</span>`;
-			document.getElementById('etf-header-inv').innerText = `₹${eInv.toLocaleString('en-IN', {maximumFractionDigits:0})}`;
-			document.getElementById('etf-header-pnl').innerHTML = `<span class="${eGain >= 0 ? 'text-green-400' : 'text-red-400'}">${eGain >= 0 ? '+' : ''}₹${eGain.toLocaleString('en-IN', {maximumFractionDigits:0})} (${(eInv > 0 ? (eGain/eInv*100) : 0).toFixed(1)}%)</span>`;
-			document.getElementById('mf-value').innerText = `₹${mVal.toLocaleString('en-IN', {maximumFractionDigits:0})}`;
-			
-			const mGain = mVal - mInv;
-			document.getElementById('mf-overall-return').innerHTML =
-`<span class="${mGain >= 0 ? 'text-green-400' : 'text-red-400'}">${mGain >= 0 ? '+' : ''}₹${mGain.toLocaleString('en-IN',{maximumFractionDigits:0})} (${(mInv > 0 ? (mGain/mInv*100) : 0).toFixed(1)}%)</span>`;
-document.getElementById('mf-today-change').innerHTML = 'N/A';
-			document.getElementById('mf-header-inv').innerText = `₹${mInv.toLocaleString('en-IN', {maximumFractionDigits:0})}`;
-			document.getElementById('mf-header-pnl').innerHTML = `<span class="${mGain >= 0 ? 'text-green-400' : 'text-red-400'}">${mGain >= 0 ? '+' : ''}₹${mGain.toLocaleString('en-IN', {maximumFractionDigits:0})} (${(mInv > 0 ? (mGain/mInv*100) : 0).toFixed(1)}%)</span>`;
-		}
-         
-         function sortTable(id, n, isNum) {
-             let t = document.getElementById(id),
-                 r = Array.from(t.rows).slice(1),
-                 dir = t.getAttribute("data-dir-" + n) === "asc" ? "desc" : "asc";
-             t.setAttribute("data-dir-" + n, dir);
-             r.sort((a, b) => {
-                 let cellA = a.cells[n];
-                 let cellB = b.cells[n];
-                 let x = cellA.dataset.sortValue || cellA.innerText.replace(/[₹,%+▲▼\s]|Cr|k/g, '').trim();
-                 let y = cellB.dataset.sortValue || cellB.innerText.replace(/[₹,%+▲▼\s]|Cr|k/g, '').trim();
-                 if (isNum) {
-                     x = (x === '--' || x === 'N/A' || x === '') ? -1 : parseFloat(x);
-                     y = (y === '--' || y === 'N/A' || y === '') ? -1 : parseFloat(y);
-                 }
-                 if (dir === "asc") return isNum ? x - y : x.localeCompare(y);
-                 return isNum ? y - x : y.localeCompare(x);
-             }).forEach(row => t.tBodies[0].appendChild(row));
-         }
-      </script>
-   </body>
+          <div class="card">
+            <h2>Key figures</h2>
+            <div class="tiles">
+              <div class="tile"><div class="label">Invested</div><div id="kInvested" class="v">₹0</div><span id="kInvestedSub" class="s"></span></div>
+              <div class="tile"><div class="label">Holdings</div><div id="kCount" class="v">0</div><span class="s">open positions</span></div>
+              <div class="tile"><div class="label">Day P/L</div><div id="kDay" class="v">--</div><span id="kDayPct" class="s"></span></div>
+              <div class="tile"><div class="label">Realized profit</div><div id="realProfit" class="v pos">₹0</div></div>
+              <div class="tile"><div class="label">Realized loss</div><div id="realLoss" class="v neg">₹0</div></div>
+              <div class="tile"><div class="label">Net realized</div><div id="realNet" class="v">₹0</div></div>
+              <div class="tile"><div class="label">Unrealized P/L</div><div id="unrealPL" class="v">₹0</div><span id="unrealPct" class="s"></span></div>
+              <div class="tile"><div class="label">Stocks mix</div><div id="kStock" class="v">--</div><span class="s">of net worth</span></div>
+              <div class="tile"><div class="label">ETF mix</div><div id="kEtf" class="v">--</div><span class="s">of net worth</span></div>
+              <div class="tile"><div class="label">Mutual fund mix</div><div id="kMf" class="v">--</div><span class="s">of net worth</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-3" style="margin-bottom:18px">
+          <div class="card asset" style="--c: var(--stock)">
+            <h2>Stocks</h2>
+            <div class="row"><span class="muted">Current value</span><span id="stockValue" class="num">₹0</span></div>
+            <div class="row"><span class="muted">Overall return</span><span id="stockReturn" class="num">--</span></div>
+            <div class="row"><span class="muted">Today</span><span id="stockDay" class="num">--</span></div>
+            <div class="row"><span class="muted">Holdings</span><span id="stockCount" class="num">0</span></div>
+          </div>
+          <div class="card asset" style="--c: var(--etf)">
+            <h2>ETFs</h2>
+            <div class="row"><span class="muted">Current value</span><span id="etfValue" class="num">₹0</span></div>
+            <div class="row"><span class="muted">Overall return</span><span id="etfReturn" class="num">--</span></div>
+            <div class="row"><span class="muted">Today</span><span id="etfDay" class="num">--</span></div>
+            <div class="row"><span class="muted">Holdings</span><span id="etfCount" class="num">0</span></div>
+          </div>
+          <div class="card asset" style="--c: var(--mf)">
+            <h2>Mutual funds</h2>
+            <div class="row"><span class="muted">Current value</span><span id="mfValue" class="num">₹0</span></div>
+            <div class="row"><span class="muted">Overall return</span><span id="mfReturn" class="num">--</span></div>
+            <div class="row"><span class="muted">Today</span><span id="mfDay" class="num">--</span></div>
+            <div class="row"><span class="muted">Holdings</span><span id="mfCount" class="num">0</span></div>
+          </div>
+        </div>
+
+        <div class="grid-2 wide" style="margin-bottom:18px">
+          <div class="card">
+            <h2>Value by broker</h2>
+            <div class="chartbox"><canvas id="brokerChart"></canvas></div>
+          </div>
+          <div class="card">
+            <h2>Fresh capital invested, FY 2026-27</h2>
+            <div class="chartbox"><canvas id="capitalChart"></canvas></div>
+            <p id="chartNote" class="chart-note"></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="benchmark">
+        <div class="grid-2" style="margin-bottom:18px">
+          <div class="card">
+            <h2>Benchmark: NIFTY 50</h2>
+            <div class="tablewrap">
+              <table class="bench-table">
+                <thead><tr><th>Measure</th><th class="num">Your portfolio</th><th class="num">NIFTY 50</th></tr></thead>
+                <tbody>
+                  <tr><td>Move today</td><td class="num" id="cmpDayP">--</td><td class="num" id="cmpDayN">--</td></tr>
+                  <tr><td>XIRR on the same cash flows</td><td class="num" id="cmpXirrP">--</td><td class="num" id="cmpXirrN">--</td></tr>
+                  <tr><td>Value today</td><td class="num" id="cmpValP">--</td><td class="num" id="cmpValN">--</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p id="cmpNote" class="muted small" style="margin:14px 0 0"></p>
+            <details>
+              <summary>NIFTY 50 price history</summary>
+              <p class="muted small" style="margin:10px 0">Paste daily closing prices, one per line as date,close (for example 2026-03-30,24500). Dates can be YYYY-MM-DD or DD-MM-YYYY. Pasting again replaces the saved history.</p>
+              <textarea id="niftyBox" spellcheck="false" placeholder="2026-03-30,24500"></textarea>
+              <div style="margin-top:10px"><button class="btn" type="button" id="btnNifty">Save history</button></div>
+              <p id="niftyStatus" class="muted small" style="margin-top:10px"></p>
+            </details>
+          </div>
+
+          <div class="card" id="planner">
+            <h2>Goal planner</h2>
+            <div class="planner">
+              <div class="field">
+                <label for="sipInput">Monthly investment (₹)</label>
+                <input id="sipInput" type="number" min="0" step="1000">
+              </div>
+              <div class="field">
+                <div class="label">Annual return (current XIRR)</div>
+                <div id="rateOut" class="result">--</div>
+              </div>
+              <div class="field">
+                <div class="label">Time to ₹1 Cr</div>
+                <div id="planOut" class="result grad">--</div>
+              </div>
+            </div>
+            <p id="planNote" class="muted small" style="margin:16px 0 0"></p>
+            <p id="targetEtaLine" class="muted small" style="margin:6px 0 0"></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card section" id="holdings">
+        <div class="cardhead">
+          <h2>Holdings</h2>
+          <div class="tabs" role="group" aria-label="Filter holdings">
+            <button class="tab" type="button" data-tab="all" aria-pressed="true">All</button>
+            <button class="tab" type="button" data-tab="stock" aria-pressed="false">Stocks</button>
+            <button class="tab" type="button" data-tab="etf" aria-pressed="false">ETFs</button>
+            <button class="tab" type="button" data-tab="mf" aria-pressed="false">Mutual funds</button>
+          </div>
+          <input id="search" type="search" placeholder="Search name, symbol or broker" aria-label="Search holdings">
+          <span id="holdingsCount" class="muted small"></span>
+        </div>
+        <div class="tablewrap"><table id="holdingsTable"><thead></thead><tbody></tbody></table></div>
+      </section>
+
+      <section class="card section">
+        <div class="cardhead"><h2>Watchlist</h2></div>
+        <div class="tablewrap"><table id="watchlistTable"><thead></thead><tbody></tbody></table></div>
+      </section>
+
+      <section class="card section" id="transactions">
+        <div class="cardhead">
+          <h2>Transactions</h2>
+          <select id="txnType" aria-label="Filter by type">
+            <option value="all">All types</option>
+            <option value="Stock">Stocks</option>
+            <option value="ETF">ETFs</option>
+            <option value="MF">Mutual funds</option>
+          </select>
+          <select id="txnAction" aria-label="Filter by action">
+            <option value="all">Buys and sells</option>
+            <option value="BUY">Buys</option>
+            <option value="SELL">Sells</option>
+          </select>
+          <span id="txnCount" class="muted small"></span>
+        </div>
+        <div class="tablewrap"><table id="txnTable"><thead></thead><tbody></tbody></table></div>
+      </section>
+
+      <section class="card section" id="notesCard" hidden>
+        <h2>Notes</h2>
+        <div id="notes" class="notes"></div>
+      </section>
+    </main>
+
+    <footer class="footer">APP API v<span id="apiVer">--</span> · UI v7.0.0</footer>
+  </div>
+</div>
+
+<div id="syncOverlay" class="overlay" role="status" aria-live="polite" hidden>
+  <div class="sync-card">
+    <div class="spinner" aria-hidden="true"></div>
+    <div class="sync-title">Syncing portfolio…</div>
+    <div class="muted small">Fetching the latest prices from the API</div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwMifiTbDrPYUvT5Bp9HyOVRiZvzkCs9ZPBzzqsgmuzjODXmwqP0i08EkgTfiUpf6PVwg/exec";
+const STORAGE_KEY = 'portfolio-dashboard-snapshot';
+const NIFTY_KEY = 'portfolio-dashboard-nifty';
+const GOAL = 10000000;
+const IST_OFFSET_MS = 5.5 * 3600 * 1000;
+const YEAR_MS = 365 * 86400000;
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const FY_START = 2026 * 12 + 3; // April 2026
+const FY_END = 2027 * 12 + 2;   // March 2027
+
+let state = null;
+let charts = {};
+let sipTouched = false;
+let holdingTab = 'all';
+const sortState = {};
+
+/* ---------- helpers ---------- */
+const num = x => { const n = typeof x === 'number' ? x : parseFloat(x); return Number.isFinite(n) ? n : 0; };
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const inr = n => '₹' + Math.round(Math.abs(n)).toLocaleString('en-IN');
+const inr2 = n => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const signed = n => (n > 0 ? '+' : n < 0 ? '-' : '') + inr(n);
+const pct = (n, d = 2) => (n > 0 ? '+' : '') + (Number.isFinite(n) ? n.toFixed(d) : '0.00') + '%';
+const tone = n => (n >= 0 ? 'pos' : 'neg');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const compact = n => {
+  const a = Math.abs(n), s = n < 0 ? '-' : '';
+  if (a >= 1e7) return s + '₹' + (a / 1e7).toFixed(2) + ' Cr';
+  if (a >= 1e5) return s + '₹' + (a / 1e5).toFixed(2) + ' L';
+  return s + '₹' + Math.round(a).toLocaleString('en-IN');
+};
+const monthKey = time => { const d = new Date(time + IST_OFFSET_MS); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
+const fmtDuration = m => `${Math.floor(m / 12)}Y ${m % 12}M`;
+const fmtDate = t => new Date(t).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
+const share = (v, total) => (total > 0 ? (v / total * 100).toFixed(1) : '0.0');
+const rangeBar = (p, low, high) =>
+  `<div class="range" title="Low ${inr2(low)} · High ${inr2(high)}"><div class="lh"><span>L</span><span>H</span></div><div class="track"><span class="dot" style="left:${clamp(p, 0, 100)}%"></span></div></div>`;
+
+function monthsToGoal(start, monthly, annualPct, goal) {
+  if (start >= goal) return 0;
+  const r = Math.pow(1 + annualPct / 100, 1 / 12) - 1;
+  let v = start;
+  for (let m = 1; m <= 1200; m++) {
+    v = v * (1 + r) + monthly;
+    if (v >= goal) return m;
+  }
+  return null;
+}
+
+function safeNotes(html) {
+  const doc = new DOMParser().parseFromString(String(html), 'text/html');
+  const allowed = new Set(['B', 'STRONG', 'I', 'EM', 'BR', 'P', 'UL', 'LI']);
+  const clean = node => {
+    [...node.childNodes].forEach(child => {
+      if (child.nodeType !== 1) return;
+      if (!allowed.has(child.tagName)) { child.replaceWith(document.createTextNode(child.textContent)); return; }
+      [...child.attributes].forEach(a => child.removeAttribute(a.name));
+      clean(child);
+    });
+  };
+  clean(doc.body);
+  return doc.body.innerHTML;
+}
+
+/* ---------- XIRR and NIFTY benchmark ---------- */
+function xirr(flows) {
+  if (flows.length < 2) return null;
+  const t0 = Math.min(...flows.map(f => f.t));
+  const npv = r => flows.reduce((s, f) => s + f.cf / Math.pow(1 + r, (f.t - t0) / YEAR_MS), 0);
+  let lo = -0.9, hi = 5;
+  let nlo = npv(lo), nhi = npv(hi);
+  if (!isFinite(nlo) || !isFinite(nhi) || nlo * nhi > 0) return null;
+  for (let i = 0; i < 300; i++) {
+    const mid = (lo + hi) / 2, nmid = npv(mid);
+    if (nlo * nmid <= 0) { hi = mid; nhi = nmid; } else { lo = mid; nlo = nmid; }
+  }
+  return (lo + hi) / 2 * 100;
+}
+
+function parseDateLoose(s) {
+  let m;
+  if ((m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s))) return Date.UTC(+m[1], +m[2] - 1, +m[3]) - IST_OFFSET_MS;
+  if ((m = /^(\d{2})[-\/](\d{2})[-\/](\d{4})$/.exec(s))) return Date.UTC(+m[3], +m[2] - 1, +m[1]) - IST_OFFSET_MS;
+  return NaN;
+}
+
+function parseNiftyCsv(text) {
+  const rows = [];
+  for (const raw of String(text).split(/\r?\n/)) {
+    const parts = raw.trim().split(/[,\t;]/).map(s => s.trim().replace(/"/g, ''));
+    if (parts.length < 2) continue;
+    const t = parseDateLoose(parts[0]);
+    const p = parseFloat(parts[1].replace(/,/g, ''));
+    if (Number.isFinite(t) && Number.isFinite(p) && p > 0) rows.push({ t, p });
+  }
+  return rows.sort((a, b) => a.t - b.t);
+}
+
+function niftyHistory() {
+  try {
+    const rows = JSON.parse(localStorage.getItem(NIFTY_KEY) || '[]');
+    return Array.isArray(rows) ? rows : [];
+  } catch (e) { return []; }
+}
+
+// Closing price on or before time t; the first available price for earlier dates.
+function niftyAt(hist, t) {
+  if (!hist.length) return null;
+  if (t <= hist[0].t) return hist[0].p;
+  let lo = 0, hi = hist.length - 1, best = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (hist[mid].t <= t) { best = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  return hist[best].p;
+}
+
+function computeBenchmark(txns, watch, portfolioValue) {
+  const nifty = watch.find(w => /NIFTY_50/.test(w.symbol));
+  const hist = niftyHistory();
+  const now = Date.now();
+  const out = {
+    niftyPrice: nifty ? nifty.price : null,
+    dayPct: nifty ? nifty.changepct : null,
+    hasHistory: hist.length > 0,
+    historyFrom: hist.length ? hist[0].t : null,
+    xirrIdx: null, xirrPort: null, valueIdx: null, invested: 0
+  };
+  const flows = [];
+  let units = 0, net = 0;
+  for (const t of txns) {
+    if (t.action !== 'BUY' && t.action !== 'SELL') continue;
+    const sign = t.action === 'BUY' ? 1 : -1;
+    flows.push({ t: t.time, cf: -sign * t.amount });
+    net += sign * t.amount;
+    const p = niftyAt(hist, t.time);
+    if (p) units += sign * t.amount / p;
+  }
+  out.invested = net;
+  if (!hist.length || !nifty || !nifty.price) return out;
+
+  const idxValue = units * nifty.price;
+  out.valueIdx = idxValue;
+  out.xirrIdx = xirr([...flows, { t: now, cf: idxValue }]);
+  out.xirrPort = xirr([...flows, { t: now, cf: portfolioValue }]);
+  return out;
+}
+
+/* ---------- data ---------- */
+function parseSnapshot(text) {
+  let data;
+  try { data = JSON.parse(text); }
+  catch (e) { throw new Error('The API response is not valid JSON.'); }
+  if (!data || typeof data !== 'object' || !(data.Stock || data.ETF || data.MF)) {
+    throw new Error('The API response does not contain the portfolio data.');
+  }
+  return data;
+}
+
+const emptyBucket = () => ({ value: 0, invested: 0, dayPnl: 0, dayPct: 0, count: 0 });
+
+function buildModel(data) {
+  const CATS = [['Stock', 'stock'], ['ETF', 'etf'], ['MF', 'mf']];
+  const holdingMap = new Map();
+  const names = {};
+  const brokerValue = {};
+
+  for (const [cat, cls] of CATS) {
+    const items = data[cat] || {};
+    for (const key of Object.keys(items)) {
+      const it = items[key] || {};
+      const sym = String(it.symbol ?? key.split('__')[0]);
+      if (it.name && !names[sym]) names[sym] = it.name;
+      const units = num(it.units), invested = num(it.invested), price = num(it.livePrice);
+      if (units <= 0) continue;
+      const value = price * units;
+      const broker = it.broker || 'Unknown';
+      brokerValue[broker] = (brokerValue[broker] || 0) + value;
+
+      const hk = cls + '|' + sym;
+      if (!holdingMap.has(hk)) {
+        holdingMap.set(hk, {
+          cls, sym, name: it.name || sym, brokers: {}, units: 0, invested: 0, value: 0,
+          price, dayPnl: cls === 'mf' ? null : 0, changePct: num(it.changePct),
+          high52: num(it.high52), low52: num(it.low52)
+        });
+      }
+      const h = holdingMap.get(hk);
+      h.units += units;
+      h.invested += invested;
+      h.value += value;
+      h.price = price || h.price;
+      if (cls !== 'mf') h.dayPnl += num(it.dayPnl);
+      h.brokers[broker] = (h.brokers[broker] || 0) + units;
+    }
+  }
+
+  const holdings = [...holdingMap.values()].map(h => {
+    h.brokerList = Object.keys(h.brokers);
+    h.pnl = h.value - h.invested;
+    h.pnlPct = h.invested > 0 ? h.pnl / h.invested * 100 : 0;
+    h.range = h.high52 > h.low52 ? clamp((h.price - h.low52) / (h.high52 - h.low52) * 100, 0, 100) : 50;
+    return h;
+  });
+
+  const byCls = { stock: emptyBucket(), etf: emptyBucket(), mf: emptyBucket() };
+  let netWorth = 0, invested = 0;
+  for (const h of holdings) {
+    const b = byCls[h.cls];
+    b.value += h.value;
+    b.invested += h.invested;
+    b.count++;
+    if (h.cls !== 'mf') b.dayPnl += h.dayPnl;
+    netWorth += h.value;
+    invested += h.invested;
+  }
+  for (const k of Object.keys(byCls)) {
+    const b = byCls[k];
+    const prev = b.value - b.dayPnl;
+    b.dayPct = prev > 0 ? b.dayPnl / prev * 100 : 0;
+  }
+  const dayPnl = byCls.stock.dayPnl + byCls.etf.dayPnl;
+  const dayBase = (byCls.stock.value - byCls.stock.dayPnl) + (byCls.etf.value - byCls.etf.dayPnl);
+
+  const P = data.Portfolio || {};
+  const realizedProfit = num(P.realizedProfit);
+  const realizedLoss = Math.abs(num(P.realizedLoss));
+  const netRealized = realizedProfit - realizedLoss;
+  const unrealized = netWorth - invested;
+  const wealthCreated = unrealized + netRealized;
+  const xirrVal = typeof P.xirr === 'number' && Number.isFinite(P.xirr) ? P.xirr : null;
+
+  const notesHtml = typeof data.Notes === 'string' ? data.Notes : '';
+  const notesText = notesHtml.replace(/<[^>]*>/g, ' ');
+  const sipMatch = /Monthly Investment[^:]*:\s*[^\d]*([\d,]+)/i.exec(notesText);
+  const targetMatch = /Target Value[^:]*:\s*[^\d]*([\d,]+)/i.exec(notesText);
+  const noteSip = sipMatch ? num(sipMatch[1].replace(/,/g, '')) : null;
+  const target = targetMatch ? num(targetMatch[1].replace(/,/g, '')) : null;
+
+  const txns = (Array.isArray(data.Transactions) ? data.Transactions : [])
+    .map(t => {
+      const time = new Date(t.date).getTime();
+      const sym = String(t.symbol ?? '');
+      return {
+        time, action: String(t.action || '').toUpperCase(), amount: num(t.amount),
+        type: String(t.type || ''), label: names[sym] || sym, broker: t.broker || ''
+      };
+    })
+    .filter(t => Number.isFinite(t.time))
+    .sort((a, b) => a.time - b.time);
+
+  // Fresh capital: buys net of sale proceeds, FY April 2026 to March 2027
+  const monthly = {};
+  let pool = 0;
+  for (const t of txns) {
+    const k = monthKey(t.time);
+    if (k < FY_START || k > FY_END) continue;
+    if (t.action === 'SELL') {
+      pool += t.amount;
+    } else if (t.action === 'BUY') {
+      let fresh = t.amount;
+      const adj = Math.min(pool, t.amount);
+      fresh -= adj;
+      pool -= adj;
+      if (fresh > 0) monthly[k] = (monthly[k] || 0) + fresh;
+    }
+  }
+  const fyLabels = [], fyValues = [];
+  for (let k = FY_START; k <= FY_END; k++) {
+    fyLabels.push(`${MONTHS[k % 12]} ${String(Math.floor(k / 12)).slice(2)}`);
+    fyValues.push(monthly[k] || 0);
+  }
+  const fyTotal = fyValues.reduce((a, b) => a + b, 0);
+  const elapsed = clamp(Math.min(monthKey(Date.now()), FY_END) - FY_START + 1, 1, 12);
+  const fyAvg = fyTotal / elapsed;
+
+  const watch = Object.keys(data.Watchlist || {}).map(k => {
+    const w = data.Watchlist[k] || {};
+    const price = num(w.price), high52 = num(w.high52), low52 = num(w.low52);
+    return {
+      symbol: k, name: k.split(':').pop().replace(/_/g, ' '), price,
+      changepct: num(w.changepct), high52, low52,
+      range: high52 > low52 ? clamp((price - low52) / (high52 - low52) * 100, 0, 100) : 50,
+      pe: num(w.pe), marketcap: num(w.marketcap), tradetime: w.tradetime || null
+    };
+  });
+  const asOf = watch.map(w => w.tradetime).filter(Boolean).sort().pop() || null;
+
+  const bench = computeBenchmark(txns, watch, netWorth);
+
+  return {
+    netWorth, invested, unrealized, unrealizedPct: invested > 0 ? unrealized / invested * 100 : 0,
+    realizedProfit, realizedLoss, netRealized, wealthCreated, xirr: xirrVal,
+    byCls, holdings, brokerValue, txns, watch, bench,
+    dayPnl, dayPct: dayBase > 0 ? dayPnl / dayBase * 100 : 0,
+    fy: { labels: fyLabels, values: fyValues, total: fyTotal, avg: fyAvg },
+    defaultSip: noteSip !== null ? noteSip : Math.round(fyAvg / 1000) * 1000,
+    target, notesHtml, version: data.version || '--', asOf, count: holdings.length
+  };
+}
+
+/* ---------- live sync and saved fallback ---------- */
+function showError(msg) { $('loadError').textContent = msg || ''; }
+
+function loadText(text) {
+  try {
+    const data = parseSnapshot(text);
+    state = { data, model: buildModel(data) };
+    try { localStorage.setItem(STORAGE_KEY, text); } catch (e) { /* storage unavailable */ }
+    showError('');
+    render();
+    return true;
+  } catch (err) {
+    showError(err.message || 'Could not read the portfolio data.');
+    return false;
+  }
+}
+
+async function syncLive() {
+  const btn = $('btnSync');
+  btn.disabled = true;
+  btn.classList.add('is-syncing');
+  $('syncOverlay').hidden = false;
+  try {
+    const res = await fetch(WEB_APP_URL, { cache: 'no-store' });
+    if (!res.ok) throw new Error('the API returned HTTP ' + res.status);
+    const text = await res.text();
+    loadText(text);
+  } catch (err) {
+    const reason = err instanceof TypeError ? 'could not reach the API' : err.message;
+    showError(state
+      ? `Live sync failed: ${reason}. Showing the last saved data.`
+      : `Live sync failed: ${reason}.`);
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove('is-syncing');
+    $('syncOverlay').hidden = true;
+  }
+}
+
+function readSaved() {
+  try { return localStorage.getItem(STORAGE_KEY); } catch (e) { return null; }
+}
+
+/* ---------- rendering ---------- */
+function render() {
+  if (!state) {
+    $('emptyState').hidden = false;
+    $('dash').hidden = true;
+    return;
+  }
+  $('emptyState').hidden = true;
+  $('dash').hidden = false;
+  const m = state.model;
+  renderHero(m);
+  renderKpis(m);
+  renderRealized(m);
+  renderAssets(m);
+  renderCharts(m);
+  renderPlanner(m);
+  renderBenchmark(m);
+  renderTables();
+  renderNotes(m);
+  $('apiVer').textContent = m.version;
+  $('sideSync').textContent = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  $('asOf').textContent = m.asOf
+    ? `Prices as of ${new Date(m.asOf).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })} IST`
+    : 'Prices as of unknown time';
+}
+
+function renderHero(m) {
+  $('netWorth').textContent = inr(m.netWorth);
+  const wcPct = m.invested > 0 ? m.wealthCreated / m.invested * 100 : 0;
+  $('wcValue').textContent = (m.wealthCreated >= 0 ? '▲ ' : '▼ ') + inr(m.wealthCreated);
+  $('wcValue').className = 'strong ' + tone(m.wealthCreated);
+  $('wcPct').textContent = pct(wcPct);
+  $('wcPct').className = 'chip ' + tone(wcPct);
+  $('xirr').textContent = m.xirr === null ? '--' : pct(m.xirr);
+  $('xirr').className = 'chip ' + (m.xirr === null ? '' : tone(m.xirr));
+
+  const gp = m.netWorth / GOAL * 100;
+  $('goalBar').style.width = clamp(gp, 0, 100) + '%';
+  $('goalPct').textContent = gp.toFixed(1) + '%';
+
+  if (m.target) {
+    $('targetBlock').hidden = false;
+    const tp = m.netWorth / m.target * 100;
+    $('targetBar').style.width = clamp(tp, 0, 100) + '%';
+    $('targetPct').textContent = tp.toFixed(1) + '%';
+    $('targetLabel').textContent = `1-year target ${compact(m.target)}`;
+  } else {
+    $('targetBlock').hidden = true;
+  }
+}
+
+function renderKpis(m) {
+  $('kInvested').textContent = inr(m.invested);
+  $('kInvestedSub').textContent = `Unrealized ${signed(m.unrealized)}`;
+  $('kStock').textContent = share(m.byCls.stock.value, m.netWorth) + '%';
+  $('kEtf').textContent = share(m.byCls.etf.value, m.netWorth) + '%';
+  $('kMf').textContent = share(m.byCls.mf.value, m.netWorth) + '%';
+  $('kCount').textContent = m.count;
+  $('kDay').innerHTML = `<span class="${tone(m.dayPnl)}">${signed(m.dayPnl)}</span>`;
+  $('kDayPct').textContent = `${pct(m.dayPct)} · stocks + ETFs`;
+}
+
+function renderRealized(m) {
+  $('realProfit').textContent = inr(m.realizedProfit);
+  $('realLoss').textContent = '-' + inr(m.realizedLoss);
+  $('realNet').innerHTML = `<span class="${tone(m.netRealized)}">${signed(m.netRealized)}</span>`;
+  $('unrealPL').innerHTML = `<span class="${tone(m.unrealized)}">${signed(m.unrealized)}</span>`;
+  $('unrealPct').textContent = pct(m.unrealizedPct) + ' on invested';
+}
+
+function renderAssets(m) {
+  for (const k of ['stock', 'etf', 'mf']) {
+    const b = m.byCls[k];
+    const gain = b.value - b.invested;
+    const gp = b.invested > 0 ? gain / b.invested * 100 : 0;
+    $(k + 'Value').textContent = inr(b.value);
+    $(k + 'Return').innerHTML = `<span class="${tone(gain)}">${signed(gain)} (${pct(gp, 1)})</span>`;
+    $(k + 'Day').innerHTML = k === 'mf'
+      ? '<span class="muted">Not in data</span>'
+      : `<span class="${tone(b.dayPnl)}">${signed(b.dayPnl)} (${pct(b.dayPct)})</span>`;
+    $(k + 'Count').textContent = b.count;
+  }
+}
+
+function renderCharts(m) {
+  if (!window.Chart) {
+    $('chartNote').textContent = 'Charts could not load (CDN unavailable). The tables still work.';
+    return;
+  }
+  $('chartNote').textContent = '';
+  const cs = getComputedStyle(document.documentElement);
+  const v = n => cs.getPropertyValue(n).trim();
+  const text = v('--text'), muted = v('--muted'), grid = v('--grid'), accent = v('--accent');
+  Chart.defaults.color = muted;
+
+  const draw = (key, id, config) => {
+    if (charts[key]) charts[key].destroy();
+    const el = $(id);
+    if (el) charts[key] = new Chart(el, config);
+  };
+
+  const brokers = Object.entries(m.brokerValue).filter(([, val]) => val > 0).sort((a, b) => b[1] - a[1]);
+  const brokerTotal = brokers.reduce((s, [, val]) => s + val, 0);
+  draw('broker', 'brokerChart', {
+    type: 'bar',
+    data: {
+      labels: brokers.map(b => b[0]),
+      datasets: [{ data: brokers.map(b => b[1]), backgroundColor: accent, borderRadius: 6 }]
+    },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ` ${inr(ctx.raw)} (${share(ctx.raw, brokerTotal)}%)` } },
+        datalabels: { anchor: 'end', align: 'right', color: text, formatter: val => compact(val) }
+      },
+      scales: {
+        x: { ticks: { color: muted, callback: val => compact(val) }, grid: { color: grid } },
+        y: { ticks: { color: text }, grid: { display: false } }
+      }
+    }
+  });
+
+  draw('capital', 'capitalChart', {
+    type: 'bar',
+    data: {
+      labels: m.fy.labels,
+      datasets: [{ data: m.fy.values, backgroundColor: accent, borderRadius: 4, barPercentage: 0.7 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ` ${inr(ctx.raw)}` } },
+        datalabels: { anchor: 'end', align: 'top', color: text, formatter: val => (val > 0 ? compact(val) : '') }
+      },
+      scales: {
+        x: { ticks: { color: muted }, grid: { display: false } },
+        y: { ticks: { color: muted, callback: val => compact(val) }, grid: { color: grid } }
+      }
+    }
+  });
+}
+
+function renderPlanner(m) {
+  if (!sipTouched) $('sipInput').value = m.defaultSip;
+  const monthly = Math.max(0, num($('sipInput').value));
+  const rate = m.xirr === null ? 0 : m.xirr;
+  $('rateOut').textContent = m.xirr === null ? 'Unavailable' : pct(m.xirr);
+
+  const months = monthsToGoal(m.netWorth, monthly, rate, GOAL);
+  const txt = months === null ? 'Over 100 years' : months === 0 ? 'Goal reached' : fmtDuration(months);
+  $('planOut').textContent = txt;
+  $('goalEta').textContent = months === 0
+    ? 'Goal reached'
+    : `At this pace (${inr(monthly)}/month, ${rate.toFixed(1)}% a year), about ${txt}`;
+
+  $('planNote').textContent =
+    `Projects the portfolio growing at its current XIRR, with ${inr(monthly)} added at each month end, starting from ${inr(m.netWorth)}. ` +
+    `It assumes the same growth rate continues, so treat it as an estimate, not a forecast.`;
+
+  if (m.target) {
+    const tm = monthsToGoal(m.netWorth, monthly, rate, m.target);
+    $('targetEta').textContent = tm === 0
+      ? 'Target reached'
+      : `Reaches ${compact(m.target)} in about ${tm === null ? 'over 100 years' : fmtDuration(tm)} at the same pace`;
+    $('targetEtaLine').textContent = '';
+  } else {
+    $('targetEta').textContent = '';
+  }
+}
+
+function renderBenchmark(m) {
+  const b = m.bench;
+  const na = '--';
+  $('cmpDayP').innerHTML = `<span class="${tone(m.dayPct)}">${pct(m.dayPct)}</span>`;
+  $('cmpDayN').innerHTML = b.dayPct === null ? na : `<span class="${tone(b.dayPct)}">${pct(b.dayPct)}</span>`;
+  $('cmpXirrP').innerHTML = b.xirrPort === null ? na : `<span class="${tone(b.xirrPort)}">${pct(b.xirrPort)}</span>`;
+  $('cmpXirrN').innerHTML = b.xirrIdx === null ? na : `<span class="${tone(b.xirrIdx)}">${pct(b.xirrIdx)}</span>`;
+  $('cmpValP').textContent = inr(m.netWorth);
+  $('cmpValN').textContent = b.valueIdx === null ? na : inr(b.valueIdx);
+
+  if (!b.hasHistory) {
+    $('cmpNote').textContent = 'Today\'s move comes from the live NIFTY 50 quote. To compare XIRR and value, paste NIFTY 50 closing prices under the history section below.';
+  } else if (b.xirrIdx === null || b.xirrPort === null) {
+    $('cmpNote').textContent = 'Not enough history to compute XIRR. Check that the NIFTY history covers your transaction dates.';
+  } else {
+    const gap = b.xirrPort - b.xirrIdx;
+    const valGap = m.netWorth - b.valueIdx;
+    const d = new Date(b.historyFrom).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
+    $('cmpNote').textContent =
+      `Same buys and sells, put into NIFTY 50 at its closing price on each date (history from ${d}). ` +
+      `Your portfolio is ${gap >= 0 ? 'ahead' : 'behind'} the index by ${Math.abs(gap).toFixed(2)} percentage points a year, ` +
+      `a value difference of ${signed(valGap)}.`;
+  }
+  const status = niftyHistory();
+  $('niftyStatus').textContent = status.length
+    ? `Saved ${status.length} days of NIFTY 50 history, from ${fmtDate(status[0].t)} to ${fmtDate(status[status.length - 1].t)}.`
+    : 'No NIFTY 50 history saved yet.';
+}
+
+function renderNotes(m) {
+  const card = $('notesCard');
+  if (m.notesHtml && m.notesHtml.trim()) {
+    $('notes').innerHTML = safeNotes(m.notesHtml);
+    card.hidden = false;
+  } else {
+    card.hidden = true;
+  }
+}
+
+/* ---------- tables ---------- */
+const TABLES = {
+  holdings: {
+    id: 'holdingsTable', defaultCol: 3, defaultDir: -1,
+    cols: [
+      { label: 'Holding', text: true, sticky: true, sort: h => h.name.toLowerCase(),
+        render: h => {
+          const title = h.cls === 'mf'
+            ? esc(h.name)
+            : `<a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(h.sym)}" target="_blank" rel="noopener noreferrer">${esc(h.name)}</a>`;
+          const sub = (h.cls === 'mf' ? 'Mutual fund' : esc(h.sym)) + ' · ' + esc(h.brokerList.join(' + '));
+          return `<div class="name">${title}</div><div class="sub">${sub}</div>`;
+        } },
+      { label: 'Day', sort: h => (h.dayPnl === null ? -Infinity : h.dayPnl),
+        render: h => h.dayPnl === null
+          ? '<span class="muted">--</span>'
+          : `<div class="num ${tone(h.changePct)}">${pct(h.changePct)}</div><div class="num small ${tone(h.dayPnl)}">${signed(h.dayPnl)}</div>` },
+      { label: 'Units', cls: 'num', hide: 'sm', sort: h => h.units,
+        render: h => h.units.toLocaleString('en-IN', { maximumFractionDigits: h.cls === 'mf' ? 3 : 2 }) },
+      { label: 'Value', cls: 'num', sort: h => h.value,
+        render: h => `<div>${inr(h.value)}</div><div class="sub">${share(h.value, state.model.netWorth)}% of net worth</div>` },
+      { label: 'P/L', cls: 'num', sort: h => h.pnl,
+        render: h => `<div class="${tone(h.pnl)}">${signed(h.pnl)}</div><div class="sub ${tone(h.pnl)}">${pct(h.pnlPct, 1)}</div>` },
+      { label: 'Avg cost', cls: 'num', hide: 'sm', sort: h => (h.units ? h.invested / h.units : 0),
+        render: h => h.units ? inr2(h.invested / h.units) : '--' },
+      { label: 'Price', cls: 'num', sort: h => h.price, render: h => inr2(h.price) },
+      { label: '52W range', sort: h => h.range, render: h => rangeBar(h.range, h.low52, h.high52) }
+    ]
+  },
+  watchlist: {
+    id: 'watchlistTable', defaultCol: 0, defaultDir: 1,
+    cols: [
+      { label: 'Index / script', text: true, sticky: true, sort: w => w.name.toLowerCase(),
+        render: w => `<div class="name">${esc(w.name)}</div><div class="sub">${esc(w.symbol)}</div>` },
+      { label: 'Price', cls: 'num', sort: w => w.price, render: w => inr2(w.price) },
+      { label: 'Day', cls: 'num', sort: w => w.changepct, render: w => `<span class="${tone(w.changepct)}">${pct(w.changepct)}</span>` },
+      { label: '52W range', sort: w => w.range, render: w => rangeBar(w.range, w.low52, w.high52) },
+      { label: 'P/E', cls: 'num', hide: 'sm', sort: w => w.pe, render: w => (w.pe > 0 ? w.pe.toFixed(1) : '--') },
+      { label: 'Market cap', cls: 'num', hide: 'sm', sort: w => w.marketcap,
+        render: w => (w.marketcap > 0 ? Math.round(w.marketcap / 1e7).toLocaleString('en-IN') + ' Cr' : '--') }
+    ]
+  },
+  txns: {
+    id: 'txnTable', defaultCol: 0, defaultDir: -1,
+    cols: [
+      { label: 'Date', sort: t => t.time, render: t => fmtDate(t.time) },
+      { label: 'Action', text: true, sort: t => t.action,
+        render: t => `<span class="tag ${t.action === 'BUY' ? 'pos' : 'neg'}">${esc(t.action)}</span>` },
+      { label: 'Type', hide: 'sm', text: true, sort: t => t.type, render: t => esc(t.type) },
+      { label: 'Instrument', text: true, sort: t => t.label.toLowerCase(),
+        render: t => `<div class="name">${esc(t.label)}</div><div class="sub">${esc(t.broker)}</div>` },
+      { label: 'Amount', cls: 'num', sort: t => t.amount, render: t => inr(t.amount) }
+    ]
+  }
+};
+
+function renderTable(key, rows) {
+  const t = TABLES[key];
+  const table = $(t.id);
+  const st = sortState[key] || (sortState[key] = { col: t.defaultCol, dir: t.defaultDir });
+  const sortCol = t.cols[st.col];
+  const sorted = [...rows].sort((a, b) => {
+    const x = sortCol.sort(a), y = sortCol.sort(b);
+    return x < y ? -st.dir : x > y ? st.dir : 0;
+  });
+  const cellCls = c => [c.cls || '', c.sticky ? 'sticky' : '', c.hide ? 'hide-' + c.hide : ''].join(' ').trim();
+  table.tHead.innerHTML = '<tr>' + t.cols.map((c, i) =>
+    `<th class="${cellCls(c)}"><button type="button" class="sortbtn" data-table="${key}" data-col="${i}">${esc(c.label)}${i === st.col ? (st.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`
+  ).join('') + '</tr>';
+  table.tBodies[0].innerHTML = sorted.length
+    ? sorted.map(r => '<tr>' + t.cols.map(c => `<td class="${cellCls(c)}">${c.render(r)}</td>`).join('') + '</tr>').join('')
+    : `<tr><td class="empty-cell" colspan="${t.cols.length}">No rows match</td></tr>`;
+}
+
+function renderTables() {
+  if (!state) return;
+  const m = state.model;
+  const q = $('search').value.trim().toLowerCase();
+  const rows = m.holdings.filter(h =>
+    (holdingTab === 'all' || h.cls === holdingTab) &&
+    (!q || (h.name + ' ' + h.sym + ' ' + h.brokerList.join(' ')).toLowerCase().includes(q))
+  );
+  $('holdingsCount').textContent = `${rows.length} of ${m.holdings.length} shown`;
+  renderTable('holdings', rows);
+  renderTable('watchlist', m.watch);
+
+  const tf = $('txnType').value, af = $('txnAction').value;
+  const txns = m.txns.filter(t => (tf === 'all' || t.type === tf) && (af === 'all' || t.action === af));
+  $('txnCount').textContent = `${txns.length} transactions`;
+  renderTable('txns', txns);
+}
+
+function toggleSort(key, col) {
+  const t = TABLES[key];
+  const st = sortState[key] || (sortState[key] = { col: t.defaultCol, dir: t.defaultDir });
+  if (st.col === col) st.dir = -st.dir;
+  else { st.col = col; st.dir = t.cols[col].text ? 1 : -1; }
+  renderTables();
+}
+
+/* ---------- events ---------- */
+function setupEvents() {
+  $('btnSync').onclick = syncLive;
+  $('sipInput').addEventListener('input', () => { sipTouched = true; if (state) renderPlanner(state.model); });
+  $('search').addEventListener('input', renderTables);
+  $('txnType').addEventListener('change', renderTables);
+  $('txnAction').addEventListener('change', renderTables);
+  $('btnNifty').onclick = () => {
+    const rows = parseNiftyCsv($('niftyBox').value);
+    if (!rows.length) {
+      $('niftyStatus').textContent = 'No valid rows found. Use one date,close pair per line.';
+      return;
+    }
+    try { localStorage.setItem(NIFTY_KEY, JSON.stringify(rows)); } catch (e) { /* storage unavailable */ }
+    $('niftyBox').value = '';
+    if (state) {
+      state.model = buildModel(state.data);
+      render();
+    }
+  };
+  document.querySelectorAll('[data-tab]').forEach(btn => btn.addEventListener('click', () => {
+    holdingTab = btn.dataset.tab;
+    document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    renderTables();
+  }));
+  document.addEventListener('click', e => {
+    const sb = e.target.closest('.sortbtn');
+    if (sb) toggleSort(sb.dataset.table, Number(sb.dataset.col));
+  });
+}
+
+/* ---------- boot ---------- */
+(function boot() {
+  if (window.Chart && window.ChartDataLabels) Chart.register(ChartDataLabels);
+  setupEvents();
+  const saved = readSaved();
+  if (saved) loadText(saved);
+  else render();
+  syncLive();
+})();
+</script>
+</body>
 </html>
