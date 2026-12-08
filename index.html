@@ -430,7 +430,12 @@ details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-
             <div class="chartbox"><canvas id="brokerChart"></canvas></div>
           </div>
           <div class="card">
-            <h2>Fresh capital invested, FY 2026-27</h2>
+            <h2>Fresh capital, FY 2026-27</h2>
+            <div class="tiles" style="margin-bottom:14px">
+              <div class="tile"><div class="label">Total fresh capital</div><div id="fyFresh" class="v">₹0</div><span id="fyFreshSub" class="s"></span></div>
+              <div class="tile"><div class="label">Total bought</div><div id="fyBuys" class="v">₹0</div></div>
+              <div class="tile"><div class="label">Total sold</div><div id="fySells" class="v">₹0</div></div>
+            </div>
             <div class="chartbox"><canvas id="capitalChart"></canvas></div>
             <p id="chartNote" class="chart-note"></p>
           </div>
@@ -793,28 +798,39 @@ function buildModel(data) {
     .filter(t => Number.isFinite(t.time))
     .sort((a, b) => a.time - b.time);
 
-  // Fresh capital: buys net of sale proceeds, FY April 2026 to March 2027
-  const monthly = {};
+  // Monthly FY flows (IST): gross buys, sales, and fresh capital (buys minus sale proceeds reused)
+  const monthBuys = {}, monthSells = {}, monthFresh = {};
+  // The sale-cash pool runs over all history, so sales before April can fund April buys.
+  // Only transactions inside the FY are reported in the monthly figures.
   let pool = 0;
   for (const t of txns) {
     const k = monthKey(t.time);
-    if (k < FY_START || k > FY_END) continue;
+    if (k > FY_END) break;
+    const inFy = k >= FY_START;
     if (t.action === 'SELL') {
       pool += t.amount;
+      if (inFy) monthSells[k] = (monthSells[k] || 0) + t.amount;
     } else if (t.action === 'BUY') {
-      let fresh = t.amount;
       const adj = Math.min(pool, t.amount);
-      fresh -= adj;
       pool -= adj;
-      if (fresh > 0) monthly[k] = (monthly[k] || 0) + fresh;
+      if (inFy) {
+        monthBuys[k] = (monthBuys[k] || 0) + t.amount;
+        const fresh = t.amount - adj;
+        if (fresh > 0) monthFresh[k] = (monthFresh[k] || 0) + fresh;
+      }
     }
   }
-  const fyLabels = [], fyValues = [];
+  const fyLabels = [], fyBuys = [], fySells = [], fyFresh = [];
   for (let k = FY_START; k <= FY_END; k++) {
     fyLabels.push(`${MONTHS[k % 12]} ${String(Math.floor(k / 12)).slice(2)}`);
-    fyValues.push(monthly[k] || 0);
+    fyBuys.push(monthBuys[k] || 0);
+    fySells.push(monthSells[k] || 0);
+    fyFresh.push(monthFresh[k] || 0);
   }
-  const fyTotal = fyValues.reduce((a, b) => a + b, 0);
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  const fyTotal = sum(fyFresh);
+  const fyBuyTotal = sum(fyBuys);
+  const fySellTotal = sum(fySells);
   const elapsed = clamp(Math.min(monthKey(Date.now()), FY_END) - FY_START + 1, 1, 12);
   const fyAvg = fyTotal / elapsed;
 
@@ -837,7 +853,8 @@ function buildModel(data) {
     realizedProfit, realizedLoss, netRealized, wealthCreated, xirr: xirrVal,
     byCls, holdings, brokerValue, txns, watch, bench,
     dayPnl, dayPct: dayBase > 0 ? dayPnl / dayBase * 100 : 0,
-    fy: { labels: fyLabels, values: fyValues, total: fyTotal, avg: fyAvg },
+    fy: { labels: fyLabels, buys: fyBuys, sells: fySells, fresh: fyFresh,
+          total: fyTotal, buyTotal: fyBuyTotal, sellTotal: fySellTotal, avg: fyAvg },
     defaultSip: noteSip !== null ? noteSip : Math.round(fyAvg / 1000) * 1000,
     target, notesHtml, version: data.version || '--', asOf, count: holdings.length
   };
@@ -901,6 +918,7 @@ function render() {
   renderRealized(m);
   renderAssets(m);
   renderCharts(m);
+  renderFy(m);
   renderPlanner(m);
   renderBenchmark(m);
   renderTables();
@@ -970,6 +988,15 @@ function renderAssets(m) {
   }
 }
 
+function renderFy(m) {
+  $('fyFresh').textContent = inr(m.fy.total);
+  $('fyFreshSub').textContent = `Avg ${inr(m.fy.avg)} a month`;
+  $('fyBuys').textContent = inr(m.fy.buyTotal);
+  $('fySells').textContent = inr(m.fy.sellTotal);
+  $('chartNote').textContent =
+    'Each bar is one month of buying, split into the part paid for by sales (earlier or same month) and new money. The pink line shows what was sold that month.';
+}
+
 function renderCharts(m) {
   if (!window.Chart) {
     $('chartNote').textContent = 'Charts could not load (CDN unavailable). The tables still work.';
@@ -1009,22 +1036,48 @@ function renderCharts(m) {
     }
   });
 
+  // Each month's buys are split into the part paid for by sales (earlier or same month)
+  // and new money. The stacked bar height is the total bought that month.
+  const reinvested = m.fy.buys.map((b, i) => b - m.fy.fresh[i]);
   draw('capital', 'capitalChart', {
     type: 'bar',
     data: {
       labels: m.fy.labels,
-      datasets: [{ data: m.fy.values, backgroundColor: accent, borderRadius: 4, barPercentage: 0.7 }]
+      datasets: [
+        {
+          label: 'Funded by sales (reinvested)', data: reinvested, stack: 'buys',
+          backgroundColor: v('--etf'), borderRadius: 0, barPercentage: 0.65, categoryPercentage: 0.75
+        },
+        {
+          label: 'New money (fresh capital)', data: m.fy.fresh, stack: 'buys',
+          backgroundColor: accent, borderRadius: 4, barPercentage: 0.65, categoryPercentage: 0.75
+        },
+        {
+          type: 'line', label: 'Sold that month', data: m.fy.sells,
+          borderColor: v('--pink'), backgroundColor: v('--pink'), borderWidth: 2,
+          pointRadius: 4, pointHoverRadius: 6, tension: 0.3, fill: false
+        }
+      ]
     },
     options: {
       responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
       plugins: {
-        legend: { display: false },
-        tooltip: { callbacks: { label: ctx => ` ${inr(ctx.raw)}` } },
-        datalabels: { anchor: 'end', align: 'top', color: text, formatter: val => (val > 0 ? compact(val) : '') }
+        legend: { display: true, position: 'bottom', labels: { color: text, boxWidth: 12, usePointStyle: true } },
+        tooltip: {
+          callbacks: {
+            label: ctx => ` ${ctx.dataset.label}: ${inr(ctx.raw)}`,
+            footer: items => {
+              const i = items[0].dataIndex;
+              return `Total bought: ${inr(m.fy.buys[i])}`;
+            }
+          }
+        },
+        datalabels: { display: false }
       },
       scales: {
-        x: { ticks: { color: muted }, grid: { display: false } },
-        y: { ticks: { color: muted, callback: val => compact(val) }, grid: { color: grid } }
+        x: { stacked: true, ticks: { color: muted }, grid: { display: false } },
+        y: { stacked: true, ticks: { color: muted, callback: val => compact(val) }, grid: { color: grid } }
       }
     }
   });
